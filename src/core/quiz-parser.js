@@ -771,3 +771,72 @@ export function serializeQuizForExport(quiz) {
     questions: quiz.questions || []
   };
 }
+
+/**
+ * Thoát ký tự theo chuẩn RFC 4180 cho một ô CSV (dấu phẩy, dấu ngoặc kép, xuống dòng).
+ */
+export function escapeCsvCell(value) {
+  const text = value == null ? "" : String(value);
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+/**
+ * Xuất bộ đề sang chuỗi CSV tương thích Excel & Anki (chuẩn RFC 4180).
+ * Cột: question, options, answer, explanation, topic, type.
+ * Mặc định thêm UTF-8 BOM (\uFEFF) để Excel hiển thị đúng tiếng Việt có dấu;
+ * truyền { bom: false } nếu cần UTF-8 thuần không BOM.
+ */
+export function serializeQuizToCsv(quiz, { bom = true } = {}) {
+  if (!quiz) return "";
+  const rows = [
+    ["question", "options", "answer", "explanation", "topic", "type"]
+  ];
+  const questions = Array.isArray(quiz.questions) ? quiz.questions : [];
+  for (const q of questions) {
+    if (!q) continue;
+
+    const questionParts = [];
+    if (q.passageTitle) questionParts.push(String(q.passageTitle));
+    if (q.passage) questionParts.push(String(q.passage));
+    questionParts.push(q.question != null ? String(q.question) : "");
+    const questionText = questionParts.filter(Boolean).join("\n\n");
+
+    let optionsText = "";
+    let answerText = q.answer != null ? String(q.answer) : "";
+    const qType = getQuestionType(q);
+
+    if (Array.isArray(q.items) && q.items.length > 0) {
+      optionsText = q.items
+        .map((item, i) => `${String.fromCharCode(97 + i)}) ${item.text || ""}`)
+        .join("\n");
+      answerText = q.items
+        .map((item, i) => `${String.fromCharCode(97 + i)}) ${item.correct ? "Đúng" : "Sai"}`)
+        .join("\n");
+    } else if (Array.isArray(q.options) && q.options.length > 0) {
+      optionsText = q.options.map((opt) => String(opt)).join("\n");
+    }
+
+    const baseTopic = q.topic || quiz.mainTopic || "";
+    const topicText =
+      q.part && !String(baseTopic).includes(q.part)
+        ? baseTopic
+          ? `${baseTopic} - ${q.part}`
+          : String(q.part)
+        : String(baseTopic);
+
+    rows.push([
+      questionText,
+      optionsText,
+      answerText,
+      q.explanation != null ? String(q.explanation) : "",
+      topicText,
+      qType
+    ]);
+  }
+
+  const csv = rows.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n");
+  return bom ? `\uFEFF${csv}` : csv;
+}

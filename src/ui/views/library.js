@@ -2,7 +2,7 @@
 import { getState, removeQuiz, restoreQuiz, getQuizIndex, subscribe, updateQuiz } from "../../core/store.js";
 import { isCloudAvailable, saveQuizToCloud, deleteCloudQuiz } from "../../core/storage/cloud.js";
 import { getAttemptsForQuiz } from "../../core/storage/local.js";
-import { serializeQuizForExport } from "../../core/quiz-parser.js";
+import { serializeQuizForExport, serializeQuizToCsv } from "../../core/quiz-parser.js";
 import { SAMPLE_DECKS } from "../../core/sample-decks.js";
 import { shareQuiz } from "../../core/share.js";
 import { loadAllSampleDecks } from "./home.js";
@@ -258,6 +258,7 @@ function openQuizSheet(quiz, onStart) {
       onClick: () => syncOne(quiz)
     },
     { icon: "Download", label: "Xuất file JSON", onClick: () => exportQuiz(quiz) },
+    { icon: "FileText", label: "Xuất file CSV (Excel / Anki)", onClick: () => exportQuizCsv(quiz) },
     { icon: "Trash2", label: "Xóa bộ đề", danger: true, onClick: () => deleteQuiz(quiz) }
   ];
   showSheet(quiz.fileName, actions);
@@ -342,4 +343,16 @@ function exportQuiz(quiz) {
   a.click();
   URL.revokeObjectURL(url);
   toastSuccess("Đã xuất bộ đề ra file JSON.");
+}
+
+function exportQuizCsv(quiz) {
+  const csv = serializeQuizToCsv(quiz, { bom: true });
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${(quiz.fileName || quiz.mainTopic || "quiz").replace(/\.(json|csv)$/i, "")}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toastSuccess("Đã xuất bộ đề ra file CSV.");
 }
