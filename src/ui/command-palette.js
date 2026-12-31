@@ -147,26 +147,6 @@ function ensureModal() {
       }
     }
   });
-
-  window.addEventListener("quitz:language", () => {
-    syncModalText();
-    if (modalEl?.classList.contains("open")) {
-      renderList(inputEl?.value.trim() || "");
-    }
-  });
-}
-
-function syncModalText() {
-  if (!modalEl) return;
-  const dialog = modalEl.querySelector(".cmd-dialog");
-  if (dialog) dialog.setAttribute("aria-label", t("palette.dialogAria"));
-  if (inputEl) inputEl.placeholder = t("palette.placeholder");
-  const moveEl = modalEl.querySelector("[data-cmd-move]");
-  if (moveEl) moveEl.textContent = t("palette.footerMove");
-  const selEl = modalEl.querySelector("[data-cmd-select]");
-  if (selEl) selEl.textContent = t("palette.footerSelect");
-  const closeEl = modalEl.querySelector("[data-cmd-close]");
-  if (closeEl) closeEl.textContent = t("palette.footerClose");
 }
 
 export function openCommandPalette() {
@@ -410,25 +390,5 @@ function syncActiveItem() {
       el.scrollIntoView({ block: "nearest" });
     }
   });
-
-  window.addEventListener("quitz:language", () => {
-    syncModalText();
-    if (modalEl?.classList.contains("open")) {
-      renderList(inputEl?.value.trim() || "");
-    }
-  });
-}
-
-function syncModalText() {
-  if (!modalEl) return;
-  const dialog = modalEl.querySelector(".cmd-dialog");
-  if (dialog) dialog.setAttribute("aria-label", t("palette.dialogAria"));
-  if (inputEl) inputEl.placeholder = t("palette.placeholder");
-  const moveEl = modalEl.querySelector("[data-cmd-move]");
-  if (moveEl) moveEl.textContent = t("palette.footerMove");
-  const selEl = modalEl.querySelector("[data-cmd-select]");
-  if (selEl) selEl.textContent = t("palette.footerSelect");
-  const closeEl = modalEl.querySelector("[data-cmd-close]");
-  if (closeEl) closeEl.textContent = t("palette.footerClose");
 }
 
