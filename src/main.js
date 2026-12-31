@@ -12,6 +12,7 @@ import { readIncomingShare, clearShareFromUrl } from "./core/share.js";
 import { showTab, initBottomNav } from "./ui/router.js";
 import { hydrateIcons } from "./ui/icons.js";
 import { initTheme } from "./ui/theme.js";
+import { initI18n, t } from "./i18n/index.js";
 import { toast, toastSuccess } from "./ui/toast.js";
 import { initHomeView, renderStats, loadAllSampleDecks } from "./ui/views/home.js";
 import { initLibraryView } from "./ui/views/library.js";
@@ -29,12 +30,13 @@ import { initInstallPrompt } from "./pwa/install.js";
 // ---- Service worker: autoUpdate — bản mới tự kích hoạt khi tải lại ----
 registerSW({
   onOfflineReady() {
-    toast("Quitz đã sẵn sàng chạy offline.", { type: "success" });
+    toast(t("pwa.offlineReady"), { type: "success" });
   }
 });
 
 // ---- Khởi tạo state ----
 initQuizzes();
+initI18n({ onToast: toast });
 initTheme();
 initBottomNav();
 hydrateIcons();
@@ -72,24 +74,24 @@ function collectAllQuestions(limit = 0) {
 function startQuickReview(n) {
   const questions = collectAllQuestions(n);
   if (questions.length === 0) {
-    toast("Chưa có câu hỏi nào để ôn. Hãy tạo bộ đề trước nhé!", { type: "info" });
+    toast(t("home.noQuestionsToReview"), { type: "info" });
     return;
   }
-  beginQuiz(null, questions, `Ôn nhanh ${questions.length} câu`);
+  beginQuiz(null, questions, t("home.quickReviewLabel", { count: questions.length }));
 }
 
 /** Ôn các câu đến hạn theo lịch lặp lại ngắt quãng */
 function startDueReview() {
   const questions = dueEntries().map((e) => ({ ...e.q, srsKey: e.key }));
   if (questions.length === 0) return;
-  beginQuiz(null, questions, "Ôn câu yếu");
+  beginQuiz(null, questions, t("home.dueReviewLabel"));
 }
 
 /** Ôn các câu đã đánh dấu quan trọng (bookmark) */
 function startImportantReview() {
   const questions = importantEntries().map((e) => ({ ...e.q, srsKey: e.key }));
   if (questions.length === 0) return;
-  beginQuiz(null, questions, "Câu quan trọng");
+  beginQuiz(null, questions, t("home.importantReviewLabel"));
 }
 
 function resumeSession() {
@@ -133,7 +135,7 @@ initTopicsView({
         ? shuffleArray([...pool]).slice(0, limit)
         : pool.slice(0, limit);
     }
-    const label = limit ? `${quiz.fileName} — ${pool.length} câu` : quiz.fileName;
+    const label = limit ? `${quiz.fileName} — ${t("common.questionShort", { count: pool.length })}` : quiz.fileName;
     beginQuiz(quiz, pool, label, mode, isShuffle);
   },
   onSelectTopic: (quiz, topicIndex, mode, qType, order, limit = 0) => {
@@ -190,7 +192,7 @@ initResultView({
       srsKey: w.srsKey
     }));
     if (wrongQuestions.length === 0) return;
-    beginQuiz(null, wrongQuestions, "Ôn tập câu sai");
+    beginQuiz(null, wrongQuestions, t("home.retryWrongLabel"));
   },
   onHome: () => {
     renderStats();
@@ -213,7 +215,7 @@ async function handleIncomingShare() {
 
   const modal = document.getElementById("shareModal");
   document.getElementById("shareModalInfo").textContent =
-    `"${incoming.name}" — ${qCount} câu hỏi. Thêm vào thư viện của bạn?`;
+    t("share.incomingInfo", { name: incoming.name, count: qCount });
   modal.classList.add("open");
 
   const closeShare = () => {
@@ -230,10 +232,10 @@ async function handleIncomingShare() {
   document.getElementById("shareAcceptBtn").addEventListener(
     "click",
     () => {
-      const quiz = importJSON(incoming.data, `${incoming.name} (chia sẻ)`);
+      const quiz = importJSON(incoming.data, `${incoming.name} ${t("create.sharedSuffix")}`);
       closeShare();
       if (quiz) {
-        toastSuccess(`Đã thêm "${quiz.fileName}" vào thư viện.`);
+        toastSuccess(t("share.addedToast", { name: quiz.fileName }));
         showTab("libraryScreen");
       }
     },

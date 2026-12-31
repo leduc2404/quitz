@@ -27,6 +27,29 @@ Offline-first quiz and flashcard PWA with multi-schema JSON import, Leitner spac
   - Supports shuffling questions/options, quick 10-question library drills, and 10/20-item focused sessions.
 - **Single-Link Sharing** — Cloud-saved quizzes share via short `?s=...` links; local-only quizzes compress directly into URL parameters without a backend.
 - **Offline PWA & Optional Cloud Sync** — Installable on Android, iOS, and desktop with full offline `localStorage` fallback when Firebase is not configured.
+- **Bilingual UI (Tiếng Việt / English)** — Hot-switch between Vietnamese, English, or automatic device language detection (`Auto`) from **Profile → Settings**, the sidebar quick toggle, the mobile header chip, or Command Palette (`Ctrl+K`).
+
+## Languages & Customization
+
+All UI strings and AI prompts live under `src/i18n/`:
+
+```text
+src/i18n/
+├── index.js            # i18n engine, DOM binding, language switcher, registry
+├── locales/
+│   ├── vi.js           # Vietnamese pack (default)
+│   └── en.js           # English pack
+└── prompts/
+    └── en.js           # English AI Prompt Studio templates
+```
+
+- **Switch language**: Open **Profile → Settings → Display language** (`Auto` / `Tiếng Việt` / `English`), use the sidebar toggle or mobile header `VI/EN` chip, or run `Switch language` in `Ctrl+K`. Choice is saved in `localStorage` (`quitz_language`).
+- **Customize strings**: Edit keys directly in `src/i18n/locales/en.js` or `vi.js`, or override selectively at runtime:
+  ```js
+  import { registerLanguagePack } from "./i18n/index.js";
+  registerLanguagePack("en", { home: { greetMorning: "Ready to crush it?" } });
+  ```
+- **Add a new language**: Duplicate `src/i18n/locales/en.js` to `src/i18n/locales/<code>.js`, translate the values, and register it in `LOCALES` inside `src/i18n/index.js` (plus an optional prompt pack in `src/i18n/prompts/<code>.js`).
 
 ## Local Development
 
@@ -56,6 +79,7 @@ src/
 │   ├── store.js          # Reactive state store
 │   └── storage/          # localStorage (offline-first) & Firestore sync
 ├── auth/                 # Firebase Auth & sign-in modal
+├── i18n/                 # Language packs (vi, en), English AI prompts & switcher
 ├── pwa/install.js        # Install prompt & iOS guidance
 └── ui/                   # Views, toast notifications, modals, theme, onboarding
 ```

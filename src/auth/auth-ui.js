@@ -14,6 +14,7 @@ import { mergeCloudQuizzes } from "../core/store.js";
 import { toast, toastError, toastSuccess } from "../ui/toast.js";
 import { iconSvg } from "../ui/icons.js";
 import { showTab } from "../ui/router.js";
+import { t } from "../i18n/index.js";
 
 let mode = "login"; // 'login' | 'signup'
 
@@ -41,6 +42,11 @@ export function initAuthUI() {
     if (logoutBtn) logoutBtn.hidden = true;
     if (profileAuthBtn) profileAuthBtn.hidden = true;
     sidebarUserBtn?.addEventListener("click", () => showTab("profileScreen"));
+    subscribe("language", () => {
+      renderUser(getState().user);
+      syncAuthModalLabels();
+    });
+    renderUser(null);
     return;
   }
 
@@ -60,7 +66,7 @@ export function initAuthUI() {
 
   logoutBtn?.addEventListener("click", async () => {
     await logOut();
-    toast("Đã đăng xuất. Dữ liệu cloud vẫn được giữ an toàn.", { type: "info" });
+    toast(t("auth.logoutToast"), { type: "info" });
   });
 
   document.getElementById("tabLogin")?.addEventListener("click", () => setMode("login"));
@@ -73,7 +79,7 @@ export function initAuthUI() {
     const show = pwInput.type === "password";
     pwInput.type = show ? "text" : "password";
     pwToggle.setAttribute("aria-pressed", String(show));
-    pwToggle.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+    pwToggle.setAttribute("aria-label", show ? t("auth.pwHideAria") : t("auth.pwShowAria"));
     pwToggle.innerHTML = iconSvg(show ? "EyeOff" : "Eye", 18);
     pwInput.focus();
   });
@@ -83,17 +89,17 @@ export function initAuthUI() {
     const email = document.getElementById("authEmail").value.trim();
     const password = document.getElementById("authPassword").value;
     if (!email || !password) {
-      showAuthError("Vui lòng nhập email và mật khẩu.");
+      showAuthError(t("auth.missingFields"));
       return;
     }
     setSubmitting(true);
     try {
       if (mode === "signup") {
         await signUpWithEmail(email, password);
-        toastSuccess("Tạo tài khoản thành công! Chào mừng bạn.");
+        toastSuccess(t("auth.signupSuccess"));
       } else {
         await signInWithEmail(email, password);
-        toastSuccess("Đăng nhập thành công!");
+        toastSuccess(t("auth.loginSuccess"));
       }
       closeAuthModal();
     } catch (err) {
@@ -108,11 +114,11 @@ export function initAuthUI() {
     try {
       const user = await signInWithGoogle();
       if (user) {
-        toastSuccess("Đăng nhập với Google thành công!");
+        toastSuccess(t("auth.googleSuccess"));
         closeAuthModal();
       } else {
         // Đang điều hướng sang Google (redirect); giữ nút ở trạng thái chờ
-        toast("Đang chuyển hướng đến Google...", { type: "info", duration: 2500 });
+        toast(t("auth.googleRedirect"), { type: "info", duration: 2500 });
       }
     } catch (err) {
       showAuthError(friendlyAuthError(err));
@@ -124,15 +130,34 @@ export function initAuthUI() {
   // Hoàn tất đăng nhập Google bằng redirect nếu trang vừa quay về từ Firebase
   resolveRedirectResult()
     .then((user) => {
-      if (user) toastSuccess("Đăng nhập với Google thành công!");
+      if (user) toastSuccess(t("auth.googleSuccess"));
     })
     .catch((err) => {
       openAuthModal();
       showAuthError(friendlyAuthError(err));
     });
 
-  // Cập nhật header + sidebar + thẻ profile theo trạng thái user
+  // Cập nhật header + sidebar + thẻ profile theo trạng thái user & ngôn ngữ
   subscribe("user", (user) => renderUser(user));
+  subscribe("language", () => {
+    renderUser(getState().user);
+    syncAuthModalLabels();
+  });
+  renderUser(getState().user);
+}
+
+function syncAuthModalLabels() {
+  const titleEl = document.getElementById("authTitle");
+  const subEl = document.getElementById("authSubmit");
+  const pwToggle = document.getElementById("pwToggle");
+  const pwInput = document.getElementById("authPassword");
+  if (titleEl) titleEl.textContent = mode === "login" ? t("auth.loginTitle") : t("auth.signupTitle");
+  if (subEl && !subEl.disabled) {
+    subEl.textContent = mode === "login" ? t("auth.submitLogin") : t("auth.submitSignup");
+  }
+  if (pwToggle && pwInput) {
+    pwToggle.setAttribute("aria-label", pwInput.type === "text" ? t("auth.pwHideAria") : t("auth.pwShowAria"));
+  }
 }
 
 export function openAuthModal() {
@@ -149,8 +174,8 @@ function setMode(newMode) {
   mode = newMode;
   document.getElementById("tabLogin")?.classList.toggle("active", mode === "login");
   document.getElementById("tabSignup")?.classList.toggle("active", mode === "signup");
-  document.getElementById("authTitle").textContent = mode === "login" ? "Đăng nhập" : "Đăng ký";
-  document.getElementById("authSubmit").textContent = mode === "login" ? "Đăng nhập" : "Tạo tài khoản";
+  document.getElementById("authTitle").textContent = mode === "login" ? t("auth.loginTitle") : t("auth.signupTitle");
+  document.getElementById("authSubmit").textContent = mode === "login" ? t("auth.submitLogin") : t("auth.submitSignup");
   document.getElementById("authPassword").autocomplete =
     mode === "login" ? "current-password" : "new-password";
   clearAuthError();
@@ -174,7 +199,7 @@ function setSubmitting(busy) {
   if (sub) {
     sub.disabled = busy;
     sub.classList.toggle("is-loading", busy);
-    sub.textContent = busy ? "Đang xử lý..." : mode === "login" ? "Đăng nhập" : "Tạo tài khoản";
+    sub.textContent = busy ? t("auth.submitting") : mode === "login" ? t("auth.submitLogin") : t("auth.submitSignup");
   }
   if (gBtn) gBtn.disabled = busy;
 }
@@ -192,37 +217,37 @@ function renderUser(user) {
   const sidebarUserSub = document.getElementById("sidebarUserSub");
 
   if (user) {
-    const name = user.displayName || (user.email ? user.email.split("@")[0] : "Người dùng");
+    const name = user.displayName || (user.email ? user.email.split("@")[0] : t("auth.defaultUser"));
     const initial = name.charAt(0).toUpperCase();
     if (authBtn) {
       authBtn.hidden = false;
       authBtn.innerHTML = `<span class="avatar-letter">${initial}</span>`;
-      authBtn.setAttribute("aria-label", `Tài khoản: ${name}`);
+      authBtn.setAttribute("aria-label", t("auth.accountAria", { name }));
     }
     if (avatar) avatar.textContent = initial;
     if (nameEl) nameEl.textContent = name;
-    if (emailEl) emailEl.textContent = user.email || "Đã đăng nhập Cloud";
+    if (emailEl) emailEl.textContent = user.email || t("profile.cloudLoggedIn");
     if (profileAuthBtn) profileAuthBtn.hidden = true;
     if (logoutBtn) logoutBtn.hidden = false;
 
     if (sidebarAvatar) sidebarAvatar.textContent = initial;
     if (sidebarUserName) sidebarUserName.textContent = name;
-    if (sidebarUserSub) sidebarUserSub.textContent = "Đã đồng bộ Cloud";
+    if (sidebarUserSub) sidebarUserSub.textContent = t("sidebar.syncedSub");
   } else {
     if (authBtn) {
       authBtn.hidden = !isAuthAvailable();
       authBtn.innerHTML = iconSvg("User", 18);
-      authBtn.setAttribute("aria-label", "Đăng nhập");
+      authBtn.setAttribute("aria-label", t("header.authAria"));
     }
     if (avatar) avatar.innerHTML = iconSvg("User", 22);
-    if (nameEl) nameEl.textContent = "Khách";
-    if (emailEl) emailEl.textContent = "Lưu trữ cục bộ • Đăng nhập để đồng bộ Cloud";
+    if (nameEl) nameEl.textContent = t("profile.guestName");
+    if (emailEl) emailEl.textContent = t("profile.guestEmailLocal");
     if (profileAuthBtn) profileAuthBtn.hidden = !isAuthAvailable();
     if (logoutBtn) logoutBtn.hidden = true;
 
     if (sidebarAvatar) sidebarAvatar.innerHTML = iconSvg("User", 16);
-    if (sidebarUserName) sidebarUserName.textContent = "Khách";
-    if (sidebarUserSub) sidebarUserSub.textContent = "Đồng bộ & Cài đặt";
+    if (sidebarUserName) sidebarUserName.textContent = t("common.guest");
+    if (sidebarUserSub) sidebarUserSub.textContent = t("sidebar.guestSub");
   }
 }
 
@@ -233,9 +258,9 @@ export async function syncAfterLogin(user) {
     const cloudQuizzes = await loadUserQuizzes(user.uid);
     if (cloudQuizzes.length > 0) {
       mergeCloudQuizzes(cloudQuizzes);
-      toast(`Đã tải ${cloudQuizzes.length} quiz từ cloud.`, { type: "success" });
+      toast(t("auth.cloudSyncLoaded", { count: cloudQuizzes.length }), { type: "success" });
     }
   } catch (e) {
-    toastError("Không tải được dữ liệu cloud: " + e.message);
+    toastError(t("auth.cloudSyncError", { msg: e.message }));
   }
 }

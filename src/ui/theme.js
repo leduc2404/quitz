@@ -2,11 +2,15 @@
 import { getTheme, saveTheme } from "../core/storage/local.js";
 import { getState, setTheme, subscribe } from "../core/store.js";
 import { iconSvg } from "./icons.js";
+import { t } from "../i18n/index.js";
 
 export function initTheme() {
   subscribe("theme", (theme) => {
     apply(theme);
     saveTheme(theme);
+  });
+  subscribe("language", () => {
+    apply(getState().theme || document.documentElement.dataset.theme || "dark");
   });
 
   // Đồng bộ store state ngay khi khởi động để click đổi theme lần đầu luôn ăn ngay
@@ -40,7 +44,8 @@ function apply(theme) {
   const sidebarBtn = document.getElementById("sidebarThemeBtn");
   if (headerBtn) headerBtn.innerHTML = iconHtml;
   if (sidebarBtn) {
-    sidebarBtn.innerHTML = `${iconHtml}<span>${theme === "dark" ? "Sáng" : "Tối"}</span>`;
+    const label = theme === "dark" ? t("sidebar.themeLight") : t("sidebar.themeDark");
+    sidebarBtn.innerHTML = `${iconHtml}<span>${label}</span>`;
   }
 
   // Đồng bộ màu thanh địa chỉ trên mobile

@@ -1,6 +1,7 @@
 // Tiện ích render an toàn (chống XSS vì nội dung đến từ JSON người dùng upload).
 // Hỗ trợ công thức toán học LaTeX ($...$, $$...$$) qua KaTeX, Markdown (đậm, nghiêng, code, bảng, danh sách, trích dẫn) & bài đọc đục lỗ.
 import katex from "katex";
+import { t } from "../i18n/index.js";
 
 export function escapeHtml(str = "") {
   return String(str)
@@ -201,7 +202,7 @@ export function splitPassageAndPrompt(fullQuestion = "") {
     const isEmail = /^(?:To|From|Re|Subject)\s*:/im.test(passageContent);
     if (passageContent.length > 90 || instruction || isEmail) {
       const passage = instruction ? `${instruction}\n\n${passageContent}` : passageContent;
-      return { hasPassage: true, passage, prompt: prompt || "Dựa vào đoạn trích trên, hãy trả lời câu hỏi sau:" };
+      return { hasPassage: true, passage, prompt: prompt || t("quiz.defaultPassagePrompt") };
     }
   }
 
@@ -209,7 +210,7 @@ export function splitPassageAndPrompt(fullQuestion = "") {
     return {
       hasPassage: true,
       passage: `${instruction}\n\n${cleanText}`,
-      prompt: "Dựa vào đoạn trích trên, hãy trả lời câu hỏi sau:"
+      prompt: t("quiz.defaultPassagePrompt")
     };
   }
 
@@ -236,7 +237,7 @@ export function formatPassageWithClozeAndParagraphs(rawPassage = "", activeGap =
     const isIntro = /^(?:Read\s+the|Questions?\s+\d+|Đọc\s+đoạn|Attention\:|To\:)/i.test(para);
     const pMarker =
       !isIntro && paragraphs.length > 1
-        ? `<span class="paragraph-marker" title="Đoạn văn ${pIdx + 1}">P${pIdx + 1}</span> `
+        ? `<span class="paragraph-marker" title="${escapeHtml(t("quiz.paragraphTitle", { num: pIdx + 1 }))}">P${pIdx + 1}</span> `
         : "";
 
     let formatted = formatRichText(para);
@@ -252,7 +253,7 @@ export function formatPassageWithClozeAndParagraphs(rawPassage = "", activeGap =
       // Nếu là (N) trần (không có gạch dưới/ngoặc vuông) mà không ở trong bài đục lỗ (activeGap === null), giữ nguyên văn bản
       if (g6 && activeGap === null) return match;
       const isActive = activeGap !== null && Number(activeGap) === gapNum;
-      return `<span class="cloze-gap ${isActive ? "active-gap" : ""}" data-gap="${gapNum}" title="Vị trí đục lỗ số (${gapNum}) — Nhấp để làm câu này">(${gapNum})</span>`;
+      return `<span class="cloze-gap ${isActive ? "active-gap" : ""}" data-gap="${gapNum}" title="${escapeHtml(t("quiz.clozeGapTitle", { num: gapNum }))}">(${gapNum})</span>`;
     });
 
     return `<div class="passage-p">${pMarker}${formatted}</div>`;

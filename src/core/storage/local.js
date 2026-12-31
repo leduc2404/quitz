@@ -3,6 +3,7 @@ const PREFIX = "quitz_";
 export const KEYS = {
   quizzes: `${PREFIX}quizzes`,
   theme: `${PREFIX}theme`,
+  language: `${PREFIX}language`,
   session: `${PREFIX}session`,
   onboarded: `${PREFIX}onboarded`,
   wrongs: `${PREFIX}wrong_ids`,
@@ -90,6 +91,24 @@ export function getTheme() {
 
 export function saveTheme(theme) {
   localStorage.setItem(KEYS.theme, theme);
+}
+
+// ---------- Ngôn ngữ hiển thị (Language preference: 'vi' | 'en' | 'auto') ----------
+export function getLanguagePref() {
+  try {
+    const val = (localStorage.getItem(KEYS.language) || "").trim().toLowerCase();
+    return val || "vi";
+  } catch {
+    return "vi";
+  }
+}
+
+export function saveLanguagePref(pref) {
+  try {
+    localStorage.setItem(KEYS.language, String(pref || "vi").trim().toLowerCase());
+  } catch {
+    /* ignore */
+  }
 }
 
 // ---------- Mục tiêu số câu mỗi ngày (Daily Goal) ----------

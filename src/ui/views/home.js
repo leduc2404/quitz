@@ -11,24 +11,33 @@ import { showTab } from "../router.js";
 import { iconSvg } from "../icons.js";
 import { toast, toastError, toastSuccess } from "../toast.js";
 import { escapeHtml } from "../util.js";
+import { t, tHtml } from "../../i18n/index.js";
 
 let startQuizHandler = null;
+
+function isSampleImported(sample, quizzes) {
+  const localizedTitle = t(`samples.${sample.key}.title`);
+  return quizzes.some(
+    (q) => q.sampleKey === sample.key || q.fileName === sample.title || q.fileName === localizedTitle
+  );
+}
 
 /**
  * Nạp toàn bộ bộ đề mẫu vào thư viện nếu chưa tồn tại
  */
 export function loadAllSampleDecks() {
-  const existingNames = new Set(getState().quizzes.map((q) => q.fileName));
+  const quizzes = getState().quizzes;
   let added = 0;
   let firstAdded = null;
 
   for (const sample of SAMPLE_DECKS) {
-    if (existingNames.has(sample.title)) continue;
+    if (isSampleImported(sample, quizzes)) continue;
     try {
       const parsed = parseQuizData(sample.payload, sample.title);
       if (!parsed) continue;
       const saved = addQuiz({
         ...parsed,
+        sampleKey: sample.key,
         fileName: sample.title,
         id: genId(),
         createdAt: Date.now() + added,
@@ -37,14 +46,14 @@ export function loadAllSampleDecks() {
       if (!firstAdded) firstAdded = saved;
       added++;
     } catch (err) {
-      console.warn("Lỗi nạp đề mẫu:", err);
+      console.warn("Sample deck load error:", err);
     }
   }
 
   if (added > 0) {
-    toastSuccess(`Đã nạp ${added} bộ đề mẫu vào Thư viện!`);
+    toastSuccess(t("home.sampleLoadedCount", { count: added }));
   } else {
-    toast("Tất cả bộ đề mẫu đã có sẵn trong Thư viện của bạn.", { type: "info" });
+    toast(t("home.sampleAllLoaded"), { type: "info" });
   }
   return firstAdded;
 }
@@ -116,8 +125,8 @@ export function initHomeView({ onResumeSession, onReviewDue, onImportant, onQuic
     const goal = getDailyGoal();
     toast(
       streak > 0
-        ? `Chuỗi ${streak} ngày học liên tục! Hôm nay đã ôn ${todayCount}/${goal} câu.`
-        : `Hôm nay bạn đã ôn ${todayCount}/${goal} câu. Hãy tiếp tục để tích lũy chuỗi ngày học!`,
+        ? t("home.streakToastActive", { streak, today: todayCount, goal })
+        : t("home.streakToastEmpty", { today: todayCount, goal }),
       { duration: 2600 }
     );
   });
@@ -128,6 +137,11 @@ export function initHomeView({ onResumeSession, onReviewDue, onImportant, onQuic
 
   subscribe("quizzes", renderStats);
   window.addEventListener("quitz:goal", renderStats);
+  window.addEventListener("quitz:language", () => {
+    updateGreeting();
+    renderStats();
+    renderSyncBanner(getState().user);
+  });
   window.addEventListener("quitz:tab", (e) => {
     if (e.detail === "homeScreen") {
       updateGreeting();
@@ -142,13 +156,13 @@ function updateGreeting() {
   const titleEl = document.getElementById("greetTitle") || document.getElementById("homeGreetingTitle");
   if (!titleEl) return;
   if (hour >= 5 && hour < 12) {
-    titleEl.textContent = "Chào buổi sáng, sẵn sàng bứt phá?";
+    titleEl.textContent = t("home.greetMorning");
   } else if (hour >= 12 && hour < 18) {
-    titleEl.textContent = "Chào buổi chiều, giữ vững nhịp độ!";
+    titleEl.textContent = t("home.greetAfternoon");
   } else if (hour >= 18 && hour < 22) {
-    titleEl.textContent = "Chào buổi tối, củng cố trí nhớ nào";
+    titleEl.textContent = t("home.greetEvening");
   } else {
-    titleEl.textContent = "Đêm muộn rồi, ôn tập nhẹ nhàng nhé";
+    titleEl.textContent = t("home.greetNight");
   }
 }
 
@@ -175,11 +189,11 @@ export function renderStats() {
   const streakPill = document.getElementById("streakPill");
   if (streakPill) {
     if (streak > 0) {
-      streakPill.textContent = `${streak} ngày (${todayCount} câu)`;
+      streakPill.textContent = t("home.streakDays", { streak, count: todayCount });
     } else if (todayCount > 0) {
-      streakPill.textContent = `${todayCount} câu hôm nay`;
+      streakPill.textContent = t("home.streakToday", { count: todayCount });
     } else {
-      streakPill.textContent = "Chuỗi 0 ngày";
+      streakPill.textContent = t("home.streakZero");
     }
   }
 
@@ -187,14 +201,14 @@ export function renderStats() {
   const pct = Math.min(100, Math.round((todayCount / DAILY_TARGET) * 100));
   const dailyGoalText = document.getElementById("dailyGoalText");
   const dailyGoalFill = document.getElementById("dailyGoalFill");
-  if (dailyGoalText) dailyGoalText.textContent = `${todayCount} / ${DAILY_TARGET} câu`;
+  if (dailyGoalText) dailyGoalText.textContent = t("home.goalPill", { done: todayCount, goal: DAILY_TARGET });
   if (dailyGoalFill) dailyGoalFill.style.width = `${pct}%`;
   const goalTrack = dailyGoalFill?.parentElement;
-  if (goalTrack) goalTrack.title = `Tiến độ mục tiêu ${DAILY_TARGET} câu mỗi ngày`;
+  if (goalTrack) goalTrack.title = t("home.goalTrackTitle", { goal: DAILY_TARGET });
 
   const sidebarGoalVal = document.getElementById("sidebarGoalVal");
   const sidebarGoalFill = document.getElementById("sidebarGoalFill");
-  if (sidebarGoalVal) sidebarGoalVal.textContent = `${todayCount}/${DAILY_TARGET} câu`;
+  if (sidebarGoalVal) sidebarGoalVal.textContent = t("sidebar.goalVal", { done: todayCount, goal: DAILY_TARGET });
   if (sidebarGoalFill) sidebarGoalFill.style.width = `${pct}%`;
 
   // Ôn câu yếu đến hạn SRS
@@ -217,11 +231,11 @@ export function renderStats() {
   const quickSub = document.getElementById("quickSub");
   if (quickSub) {
     if (dueCount > 0) {
-      quickSub.textContent = `Bạn có ${dueCount} câu yếu đến hạn ôn lặp lại ngắt quãng (SRS). Nhấn Bắt đầu ngay để củng cố trí nhớ!`;
+      quickSub.textContent = t("home.quickSubDue", { count: dueCount });
     } else if (quizzes.length > 0) {
-      quickSub.textContent = `Đã sẵn sàng với ${quizzes.length} bộ đề trong thư viện. Chọn lộ trình hoặc nhấn Bắt đầu ngay.`;
+      quickSub.textContent = t("home.quickSubLibrary", { count: quizzes.length });
     } else {
-      quickSub.textContent = "Khám phá ngay với 3 bộ đề mẫu chuẩn THPT 2026 & TOEIC hoặc tự tạo đề bằng AI.";
+      quickSub.textContent = t("home.quickSubEmpty");
     }
   }
 
@@ -236,8 +250,8 @@ function renderSrsMatrix() {
   if (badge) {
     badge.textContent =
       stats.total > 0
-        ? `${stats.total} câu · ${stats.mastered} thuộc`
-        : "0 câu";
+        ? t("home.srsTotalBadge", { total: stats.total, mastered: stats.mastered })
+        : t("home.srsTotalBadgeEmpty");
   }
 
   const maxBox = Math.max(1, ...stats.boxes);
@@ -258,13 +272,12 @@ function renderStarterAndRecentDecks() {
   if (!container) return;
 
   const quizzes = getState().quizzes;
-  const existingNames = new Set(quizzes.map((q) => q.fileName));
-  const missingSamples = SAMPLE_DECKS.filter((s) => !existingNames.has(s.title));
+  const missingSamples = SAMPLE_DECKS.filter((s) => !isSampleImported(s, quizzes));
 
   // Cập nhật tiêu đề và nút Nạp đề mẫu theo trạng thái thực tế
   const panelTitle = document.getElementById("homeDecksPanelTitle");
   if (panelTitle) {
-    panelTitle.textContent = quizzes.length > 0 ? "Bộ đề gần đây" : "Khám phá & Đề mẫu";
+    panelTitle.textContent = quizzes.length > 0 ? t("home.decksPanelRecent") : t("home.decksPanelExplore");
   }
   const loadBtn = document.getElementById("homeLoadSamplesBtn");
   if (loadBtn) {
@@ -288,29 +301,29 @@ function renderStarterAndRecentDecks() {
 
     const badgeText =
       quiz.quizType === "thpt2026"
-        ? "THPT 2026"
+        ? t("types.thpt2026")
         : quiz.quizType === "mixed"
-          ? "Đề tổng hợp"
+          ? t("types.mixed")
           : quiz.quizType === "essay"
-            ? "Tự luận"
+            ? t("types.essay")
             : quiz.quizType === "short_answer"
-              ? "Trả lời ngắn"
+              ? t("types.short_answer")
               : quiz.quizType === "flashcard"
-                ? "Flashcard"
-                : "Trắc nghiệm";
+                ? t("types.flashcard")
+                : t("types.multiple_choice");
 
     card.innerHTML = `
       <div class="starter-deck-top">
         <span class="starter-deck-badge">${escapeHtml(badgeText)}</span>
-        <span class="starter-deck-count">${quiz.totalQuestions} câu</span>
+        <span class="starter-deck-count">${escapeHtml(t("common.questionShort", { count: quiz.totalQuestions }))}</span>
       </div>
       <h4 class="starter-deck-title">${escapeHtml(quiz.fileName)}</h4>
-      <p class="starter-deck-desc">${escapeHtml(quiz.mainTopic || "Sẵn sàng luyện tập hoặc thi thử bấm giờ.")}</p>
+      <p class="starter-deck-desc">${escapeHtml(quiz.mainTopic || t("home.defaultDeckDesc"))}</p>
       <div class="starter-deck-foot">
         <span class="starter-deck-meta">
-          ${lastAttempt ? `Điểm gần nhất: <strong>${lastAttempt.percentage}%</strong>` : "Chưa làm lần nào"}
+          ${lastAttempt ? tHtml("home.lastScore", { pct: lastAttempt.percentage }) : escapeHtml(t("home.neverAttempted"))}
         </span>
-        <span class="starter-deck-cta">Vào học ${iconSvg("ArrowRight", 14)}</span>
+        <span class="starter-deck-cta">${escapeHtml(t("home.enterStudy"))} ${iconSvg("ArrowRight", 14)}</span>
       </div>
     `;
 
@@ -341,34 +354,39 @@ function renderStarterAndRecentDecks() {
     card.setAttribute("role", "button");
     card.tabIndex = 0;
 
+    const sampleTitle = t(`samples.${sample.key}.title`) || sample.title;
+    const sampleBadge = t(`samples.${sample.key}.badge`) || sample.badge;
+    const sampleSubtitle = t(`samples.${sample.key}.subtitle`) || sample.subtitle;
+
     card.innerHTML = `
       <div class="starter-deck-top">
-        <span class="starter-deck-badge sample">${escapeHtml(sample.badge)}</span>
-        <span class="starter-deck-count">${countDeckQuestions(sample.payload)} câu mẫu</span>
+        <span class="starter-deck-badge sample">${escapeHtml(sampleBadge)}</span>
+        <span class="starter-deck-count">${escapeHtml(t("home.sampleCount", { count: countDeckQuestions(sample.payload) }))}</span>
       </div>
-      <h4 class="starter-deck-title">${escapeHtml(sample.title)}</h4>
-      <p class="starter-deck-desc">${escapeHtml(sample.subtitle)}</p>
+      <h4 class="starter-deck-title">${escapeHtml(sampleTitle)}</h4>
+      <p class="starter-deck-desc">${escapeHtml(sampleSubtitle)}</p>
       <div class="starter-deck-foot">
-        <span class="starter-deck-meta">Đề chuẩn dựng sẵn</span>
-        <span class="starter-deck-cta">Nạp &amp; Học ngay ${iconSvg("ArrowRight", 14)}</span>
+        <span class="starter-deck-meta">${escapeHtml(t("home.sampleBuiltIn"))}</span>
+        <span class="starter-deck-cta">${escapeHtml(t("home.loadAndStudy"))} ${iconSvg("ArrowRight", 14)}</span>
       </div>
     `;
 
     const importAndStart = () => {
       try {
         const parsed = parseQuizData(sample.payload, sample.title);
-        if (!parsed) throw new Error("Dữ liệu mẫu không hợp lệ");
+        if (!parsed) throw new Error(t("home.sampleInvalid"));
         const saved = addQuiz({
           ...parsed,
+          sampleKey: sample.key,
           fileName: sample.title,
           id: genId(),
           createdAt: Date.now(),
           settings: { icon: sample.icon || "GraduationCap", timer: { enabled: false } }
         });
-        toastSuccess(`Đã nạp "${sample.title}"!`);
+        toastSuccess(t("home.sampleLoadedOne", { title: sampleTitle }));
         if (startQuizHandler) startQuizHandler(saved);
       } catch (err) {
-        toastError("Không thể nạp đề mẫu: " + err.message);
+        toastError(t("home.sampleLoadError", { msg: err.message }));
       }
     };
 
@@ -412,10 +430,11 @@ function refreshResumeBanner() {
   banner.hidden = false;
   const meta = document.getElementById("resumeMeta");
   if (meta) {
-    meta.textContent = `${session.label || "Quiz"} — câu ${Math.min(
-      (session.index || 0) + 1,
-      session.questions.length
-    )}/${session.questions.length}`;
+    meta.textContent = t("home.resumeMeta", {
+      label: session.label || t("common.quiz"),
+      current: Math.min((session.index || 0) + 1, session.questions.length),
+      total: session.questions.length
+    });
   }
 }
 
@@ -435,8 +454,8 @@ function setupSyncBanner() {
         console.warn(e);
       }
     }
-    if (ok > 0) toastSuccess(`Đã đồng bộ ${ok}/${pending.length} quiz lên cloud.`);
-    else toastError("Đồng bộ thất bại. Kiểm tra kết nối mạng.");
+    if (ok > 0) toastSuccess(t("home.syncSuccess", { ok, total: pending.length }));
+    else toastError(t("home.syncFail"));
   });
 
   const refresh = () => renderSyncBanner(getState().user);
@@ -454,7 +473,7 @@ function renderSyncBanner(user) {
   if (shouldShow) {
     const txt = document.getElementById("syncBannerText");
     if (txt) {
-      txt.textContent = `${pending.length} quiz đang lưu trên máy. Đồng bộ lên cloud để giữ vĩnh viễn?`;
+      txt.textContent = t("home.syncBannerText", { count: pending.length });
     }
   }
 }

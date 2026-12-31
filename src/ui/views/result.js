@@ -8,13 +8,14 @@ import { iconSvg, hydrateIcons } from "../icons.js";
 import { showScreen } from "../router.js";
 import { launchConfetti } from "../confetti.js";
 import { formatRichText } from "../util.js";
+import { t, localizePartLabel, localizeSystemAnswer } from "../../i18n/index.js";
 
-const TYPE_LABELS = {
-  multiple_choice: "Trắc nghiệm",
-  true_false: "Đúng – Sai",
-  short_answer: "Trả lời ngắn",
-  essay: "Tự luận"
-};
+function getTypeLabel(type) {
+  if (type === "true_false") return t("types.true_false");
+  if (type === "short_answer") return t("types.short_answer");
+  if (type === "essay") return t("types.essay");
+  return t("types.multiple_choice");
+}
 
 export function initResultView({ onRestart, onRetryWrong, onHome }) {
   document.getElementById("restartBtn")?.addEventListener("click", onRestart);
@@ -32,6 +33,53 @@ export function initResultView({ onRestart, onRetryWrong, onHome }) {
     document.getElementById("solutionHeader")?.classList.toggle("open");
     document.getElementById("solutionList")?.classList.toggle("show");
   });
+  window.addEventListener("quitz:language", () => {
+    const screen = document.getElementById("resultScreen");
+    if (screen && !screen.hidden && engine.questions?.length > 0) {
+      refreshResultText();
+    }
+  });
+}
+
+function refreshResultText() {
+  const isExam = !!(engine.exam && engine.maxPoints > 0);
+  const score = isExam ? engine.pointsScored : engine.score;
+  const total = isExam ? engine.maxPoints : engine.total;
+  const percentage = total ? Math.min(100, Math.max(0, (score / total) * 100)) : 0;
+
+  let title, message;
+  if (percentage >= 90) {
+    title = t("result.scoreExcellentTitle");
+    message = t("result.scoreExcellentMsg");
+  } else if (percentage >= 70) {
+    title = t("result.scoreGoodTitle");
+    message = t("result.scoreGoodMsg");
+  } else if (percentage >= 50) {
+    title = t("result.scorePassTitle");
+    message = t("result.scorePassMsg");
+  } else {
+    title = t("result.scoreWeakTitle");
+    message = t("result.scoreWeakMsg");
+  }
+  const tEl = document.getElementById("resultTitle");
+  const mEl = document.getElementById("resultMessage");
+  if (tEl) tEl.textContent = title;
+  if (mEl) mEl.textContent = message;
+
+  const avgPace =
+    engine.analytics?.avgSecondsPerQ ??
+    Math.round(Math.max(1, Math.floor((Date.now() - engine.startTime) / 1000)) / Math.max(1, engine.total));
+  let paceEval = t("result.paceOptimal");
+  if (avgPace <= 25) paceEval = t("result.paceFast");
+  else if (avgPace > 75) paceEval = t("result.paceSlow");
+  const paceEl = document.getElementById("paceEvalVal");
+  if (paceEl) paceEl.textContent = paceEval;
+
+  renderTopicBreakdown(isExam);
+  renderExamSections(isExam);
+  renderWrongAnswers();
+  renderSolutionList(isExam);
+  hydrateIcons();
 }
 
 export function showResult() {
@@ -67,20 +115,20 @@ export function showResult() {
   let icon, title, message;
   if (percentage >= 90) {
     icon = "Award";
-    title = "Xuất sắc đỉnh cao!";
-    message = "Bạn đã nắm vững kiến thức một cách hoàn hảo. Tiếp tục duy trì phong độ này nhé!";
+    title = t("result.scoreExcellentTitle");
+    message = t("result.scoreExcellentMsg");
   } else if (percentage >= 70) {
     icon = "TrendingUp";
-    title = "Kết quả rất tốt!";
-    message = "Nền tảng kiến thức vững vàng! Hãy rà soát lại một vài câu sai để đạt điểm tuyệt đối.";
+    title = t("result.scoreGoodTitle");
+    message = t("result.scoreGoodMsg");
   } else if (percentage >= 50) {
     icon = "Zap";
-    title = "Đạt yêu cầu!";
-    message = "Bạn đã nắm được ý chính. Ôn lại các câu sai bên dưới sẽ giúp bạn bứt phá nhanh chóng.";
+    title = t("result.scorePassTitle");
+    message = t("result.scorePassMsg");
   } else {
     icon = "BookOpen";
-    title = "Cần củng cố thêm!";
-    message = "Đừng nản lòng! Hãy xem kỹ lời giải chi tiết bên dưới và bấm 'Ôn câu sai' để ghi nhớ sâu hơn.";
+    title = t("result.scoreWeakTitle");
+    message = t("result.scoreWeakMsg");
   }
 
   const iconEl = document.getElementById("resultIcon");
@@ -110,9 +158,9 @@ export function showResult() {
     const secs = totalSeconds % 60;
     document.getElementById("totalTimeVal").textContent = `${minutes}:${secs < 10 ? "0" : ""}${secs}`;
 
-    let paceEval = "Tối ưu";
-    if (avgPace <= 25) paceEval = "Phản xạ nhanh";
-    else if (avgPace > 75) paceEval = "Cần tăng tốc";
+    let paceEval = t("result.paceOptimal");
+    if (avgPace <= 25) paceEval = t("result.paceFast");
+    else if (avgPace > 75) paceEval = t("result.paceSlow");
     document.getElementById("paceEvalVal").textContent = paceEval;
   }
 
@@ -122,7 +170,7 @@ export function showResult() {
   // Lưu lịch sử bài thi (Attempt History)
   saveAttempt({
     quizId: engine.quizId,
-    quizName: engine.label || "Bài kiểm tra",
+    quizName: engine.label || t("profile.attemptDefaultName"),
     studyMode: engine.studyMode || "practice",
     score,
     total,
@@ -208,13 +256,13 @@ function renderTopicBreakdown(isExam = false) {
     labelRow.className = "topic-bar-label";
 
     const nameSpan = document.createElement("span");
-    nameSpan.textContent = item.name;
+    nameSpan.textContent = item.name === "Chung" ? t("result.generalTopic") : localizePartLabel(item.name);
 
     const scoreSpan = document.createElement("span");
     scoreSpan.className = "muted";
     scoreSpan.textContent = isExam
-      ? `${fmtScore(item.earned)}/${fmtScore(item.maxPoints)}đ · ${pct}%`
-      : `${item.correct}/${item.total} câu · ${pct}%`;
+      ? t("result.examPtsUnit", { earned: fmtScore(item.earned), max: fmtScore(item.maxPoints), pct })
+      : t("result.examCountUnit", { correct: item.correct, total: item.total, pct });
 
     labelRow.append(nameSpan, scoreSpan);
 
@@ -245,11 +293,9 @@ function renderExamSections(isExam) {
   const warning = document.getElementById("examWarning");
   if (warning) {
     if (isExam && validation && validation.status === "partial") {
-      const subjectName = engine.exam.subject || validation.rawSubject || "chưa xác định";
+      const subjectName = engine.exam.subject || validation.rawSubject || t("result.unknownSubject");
       warning.hidden = false;
-      warning.textContent =
-        `⚠️ HỆ THỐNG GHI NHẬN: Đây là đề trích đoạn / chưa đủ cấu trúc chuẩn 2026 ` +
-        `của môn ${subjectName}. Chế độ tính tổng điểm (thang 10) bị vô hiệu hóa.`;
+      warning.textContent = t("result.examPartialWarning", { subject: subjectName });
     } else {
       warning.hidden = true;
     }
@@ -282,16 +328,16 @@ function buildExamTable(el) {
     const max = qs.reduce((s, q) => s + (q.points || 0), 0);
     totalEarned += earned;
     totalMax += max;
-    el.appendChild(examRow(`${part} · ${qs.length} câu`, earned, max));
+    el.appendChild(examRow(t("result.examRowCount", { part: localizePartLabel(part), count: qs.length }), earned, max));
   }
   const row = document.createElement("div");
   row.className = "exam-row total";
   const name = document.createElement("span");
   name.className = "exam-part";
-  name.textContent = "Tổng điểm";
+  name.textContent = t("result.examTotalRow");
   const pts = document.createElement("span");
   pts.className = "exam-pts";
-  pts.textContent = `${fmtScore(totalEarned)} / ${fmtScore(totalMax)} điểm`;
+  pts.textContent = t("result.examPtsLabel", { earned: fmtScore(totalEarned), max: fmtScore(totalMax) });
   row.append(name, pts);
   el.appendChild(row);
 }
@@ -304,7 +350,7 @@ function examRow(part, earned, max) {
   name.textContent = part;
   const pts = document.createElement("span");
   pts.className = "exam-pts";
-  pts.textContent = `${fmtScore(earned)} / ${fmtScore(max)} điểm`;
+  pts.textContent = t("result.examPtsLabel", { earned: fmtScore(earned), max: fmtScore(max) });
   row.append(name, pts);
   return row;
 }
@@ -337,7 +383,7 @@ function renderSolutionList(isExam) {
     const label = document.createElement("div");
     label.className = "question-label";
     label.textContent =
-      `Câu ${idx + 1}${q.part ? ` — ${q.part}` : ""}${q.topic ? ` · ${q.topic}` : ""} | ${TYPE_LABELS[q.type] || "Trắc nghiệm"}`;
+      `${t("result.questionLabel", { num: idx + 1 })}${q.part ? ` — ${localizePartLabel(q.part)}` : ""}${q.topic ? ` · ${localizePartLabel(q.topic)}` : ""} | ${getTypeLabel(q.type)}`;
 
     const question = document.createElement("div");
     question.className = "question";
@@ -348,7 +394,7 @@ function renderSolutionList(isExam) {
     answer.className = "correct-answer";
     const answerLabel = document.createElement("div");
     answerLabel.className = "answer-label";
-    answerLabel.textContent = "Đáp án đúng:";
+    answerLabel.textContent = t("result.correctLabel");
     answer.appendChild(answerLabel);
     if (q.type === "true_false") {
       answer.appendChild(buildTfAnswer(q.items || []));
@@ -364,13 +410,15 @@ function renderSolutionList(isExam) {
       yours.className = res.ok ? "correct-answer" : "your-answer";
       const yoursLabel = document.createElement("div");
       yoursLabel.className = "answer-label";
-      yoursLabel.textContent = "Bạn trả lời:";
+      yoursLabel.textContent = t("result.yourAnswerLabel");
       yours.appendChild(yoursLabel);
       if (q.type === "true_false") {
         yours.appendChild(buildTfChoices(q.items || [], res.your));
       } else {
         const val = document.createElement("div");
-        const rawYour = res.your != null && String(res.your).trim() !== "" ? String(res.your) : "Chưa trả lời";
+        const rawYour = res.your != null && String(res.your).trim() !== ""
+          ? localizeSystemAnswer(String(res.your))
+          : t("quiz.unanswered");
         val.innerHTML = formatRichText(rawYour);
         yours.appendChild(val);
       }
@@ -379,13 +427,13 @@ function renderSolutionList(isExam) {
       if (q.points != null && res.maxPoints > 0) {
         const pts = document.createElement("div");
         pts.className = "solution-pts";
-        pts.textContent = `Điểm: +${fmtScore(res.earned)} / ${fmtScore(res.maxPoints)}`;
+        pts.textContent = t("result.pointsEarned", { earned: fmtScore(res.earned), max: fmtScore(res.maxPoints) });
         div.appendChild(pts);
       }
     } else {
       const skip = document.createElement("div");
       skip.className = "your-answer";
-      skip.textContent = "Chưa trả lời";
+      skip.textContent = t("quiz.unanswered");
       div.appendChild(skip);
     }
 
@@ -394,7 +442,7 @@ function renderSolutionList(isExam) {
       sol.className = "solution-explain";
       const solLabel = document.createElement("div");
       solLabel.className = "answer-label";
-      solLabel.textContent = "Lời giải:";
+      solLabel.textContent = t("result.explanationLabel");
       sol.appendChild(solLabel);
       const content = document.createElement("div");
       content.className = "solution-content";
@@ -432,10 +480,10 @@ function renderWrongAnswers() {
 
       const qNum = item.questionIndex != null ? item.questionIndex + 1 : idx + 1;
       const idStr = item.id != null && item.id !== "" ? ` · #${item.id}` : "";
-      const topicStr = item.topic ? ` | ${item.topic}` : "";
+      const topicStr = item.topic ? ` | ${localizePartLabel(item.topic)}` : "";
       const label = document.createElement("div");
       label.className = "question-label";
-      label.textContent = `Câu ${qNum}${idStr}${topicStr}`;
+      label.textContent = `${t("result.questionLabel", { num: qNum })}${idStr}${topicStr}`;
 
       const q = document.createElement("div");
       q.className = "question";
@@ -446,14 +494,14 @@ function renderWrongAnswers() {
       yours.className = "your-answer";
       const yoursLabel = document.createElement("div");
       yoursLabel.className = "answer-label";
-      yoursLabel.textContent = "Câu trả lời của bạn:";
+      yoursLabel.textContent = t("result.yourEssayAnswerLabel");
       yours.appendChild(yoursLabel);
 
       const correct = document.createElement("div");
       correct.className = "correct-answer";
       const correctLabel = document.createElement("div");
       correctLabel.className = "answer-label";
-      correctLabel.textContent = "Đáp án đúng:";
+      correctLabel.textContent = t("result.correctLabel");
       correct.appendChild(correctLabel);
 
       if (item.type === "true_false") {
@@ -463,8 +511,8 @@ function renderWrongAnswers() {
         const yVal = document.createElement("div");
         const rawYour =
           item.yourAnswer != null && String(item.yourAnswer).trim() !== ""
-            ? String(item.yourAnswer)
-            : "Chưa trả lời";
+            ? localizeSystemAnswer(String(item.yourAnswer))
+            : t("quiz.unanswered");
         yVal.innerHTML = formatRichText(rawYour);
         yours.appendChild(yVal);
 
@@ -477,7 +525,7 @@ function renderWrongAnswers() {
       if (item.points != null && item.pointsEarned != null) {
         const pts = document.createElement("div");
         pts.className = "solution-pts";
-        pts.textContent = `Điểm: +${fmtScore(item.pointsEarned)} / ${fmtScore(item.points)}`;
+        pts.textContent = t("result.pointsEarned", { earned: fmtScore(item.pointsEarned), max: fmtScore(item.points) });
         div.appendChild(pts);
       }
 
@@ -486,7 +534,7 @@ function renderWrongAnswers() {
         sol.className = "solution-explain";
         const solLabel = document.createElement("div");
         solLabel.className = "answer-label";
-        solLabel.textContent = "Lời giải chi tiết:";
+        solLabel.textContent = t("result.detailedExplanationLabel");
         sol.appendChild(solLabel);
         const content = document.createElement("div");
         content.className = "solution-content";
@@ -517,7 +565,7 @@ function buildTfAnswer(items) {
     textSpan.innerHTML = `${"abcd"[i] || i + 1}) ${formatRichText(it.text)} — `;
     const mark = document.createElement("span");
     mark.className = it.correct ? "mark-ok" : "mark-bad";
-    mark.textContent = it.correct ? "Đúng" : "Sai";
+    mark.textContent = it.correct ? t("quiz.tfTrue") : t("quiz.tfFalse");
     line.append(textSpan, mark);
     frag.appendChild(line);
   });
@@ -531,14 +579,14 @@ function buildTfChoices(items, chosen) {
     line.className = "tf-answer-line";
     const picked = chosen && chosen[i] !== undefined;
     const textSpan = document.createElement("span");
-    textSpan.innerHTML = `${"abcd"[i] || i + 1}) ${formatRichText(it.text)} — bạn chọn: `;
+    textSpan.innerHTML = `${"abcd"[i] || i + 1}) ${formatRichText(it.text)} — ${t("result.tfYourChoice")} `;
     const mark = document.createElement("span");
     mark.className = !picked
       ? "mark-muted"
       : chosen[i] === Boolean(it.correct)
         ? "mark-ok"
         : "mark-bad";
-    mark.textContent = picked ? (chosen[i] ? "Đúng" : "Sai") : "Bỏ trống";
+    mark.textContent = picked ? (chosen[i] ? t("quiz.tfTrue") : t("quiz.tfFalse")) : t("result.tfBlank");
     line.append(textSpan, mark);
     frag.appendChild(line);
   });

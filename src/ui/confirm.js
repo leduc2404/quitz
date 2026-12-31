@@ -1,4 +1,6 @@
 // Modal xác nhận + modal nhập liệu — thay thế confirm()/prompt() native.
+import { t } from "../i18n/index.js";
+
 let confirmEls = null;
 let promptEls = null;
 
@@ -18,13 +20,13 @@ function els() {
 /**
  * Hiện modal xác nhận, trả về Promise<boolean>.
  */
-export function confirmDialog({ title = "Xác nhận", message = "", okText = "OK", cancelText = "Hủy", danger = false }) {
+export function confirmDialog({ title, message = "", okText, cancelText, danger = false }) {
   const { overlay, title: titleEl, message: msgEl, ok, cancel } = els();
 
-  titleEl.textContent = title;
+  titleEl.textContent = title ?? t("confirm.defaultTitle");
   msgEl.textContent = message;
-  ok.textContent = okText;
-  cancel.textContent = cancelText;
+  ok.textContent = okText ?? t("common.ok");
+  cancel.textContent = cancelText ?? t("confirm.defaultCancel");
   ok.classList.toggle("danger", danger);
 
   overlay.classList.add("open");
@@ -53,7 +55,7 @@ export function confirmDialog({ title = "Xác nhận", message = "", okText = "O
 /**
  * Hiện modal nhập 1 dòng text (đổi tên...), trả về Promise<string|null>.
  */
-export function promptDialog({ title = "Nhập tên", placeholder = "", value = "", okText = "Lưu" }) {
+export function promptDialog({ title, placeholder = "", value = "", okText }) {
   if (!promptEls) {
     promptEls = {
       overlay: document.getElementById("promptModal"),
@@ -65,8 +67,9 @@ export function promptDialog({ title = "Nhập tên", placeholder = "", value = 
   }
   const { overlay, title: titleEl, input, ok, cancel } = promptEls;
 
-  titleEl.textContent = title;
-  ok.textContent = okText;
+  titleEl.textContent = title ?? t("confirm.promptDefaultTitle");
+  ok.textContent = okText ?? t("confirm.promptDefaultOk");
+  cancel.textContent = t("confirm.defaultCancel");
   input.placeholder = placeholder;
   input.value = value;
   overlay.classList.add("open");

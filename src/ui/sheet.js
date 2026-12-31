@@ -1,5 +1,6 @@
 // Bottom sheet "..." — menu tùy chọn dạng trượt từ dưới lên (mobile) & dialog gọn trên desktop.
 import { iconSvg } from "./icons.js";
+import { t } from "../i18n/index.js";
 
 let sheetEl = null;
 
@@ -8,15 +9,19 @@ function ensureSheet() {
   sheetEl = document.createElement("div");
   sheetEl.className = "sheet-overlay";
   sheetEl.innerHTML = `
-    <div class="sheet" role="menu" aria-label="Tùy chọn bộ đề">
+    <div class="sheet" role="menu" aria-label="${t("sheet.menuAria")}">
       <div class="sheet-handle"></div>
       <div class="sheet-head">
         <div class="sheet-title"></div>
-        <button type="button" class="icon-btn sheet-close" aria-label="Đóng">${iconSvg("X", 18)}</button>
+        <button type="button" class="icon-btn sheet-close" aria-label="${t("sheet.closeAria")}">${iconSvg("X", 18)}</button>
       </div>
       <div class="sheet-actions"></div>
     </div>`;
   document.body.appendChild(sheetEl);
+  window.addEventListener("quitz:language", () => {
+    sheetEl?.querySelector(".sheet")?.setAttribute("aria-label", t("sheet.menuAria"));
+    sheetEl?.querySelector(".sheet-close")?.setAttribute("aria-label", t("sheet.closeAria"));
+  });
   sheetEl.addEventListener("click", (e) => {
     if (e.target === sheetEl) hideSheet();
   });

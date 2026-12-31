@@ -29,19 +29,23 @@ import {
   setSoundEnabled
 } from "../sound.js";
 import { initScratchpad, openScratchpad, closeScratchpad } from "../scratchpad.js";
+import { t, localizePartLabel } from "../../i18n/index.js";
 
 let finishCallback = null;
 let syncPerfUiRef = null;
 
-const LEVEL_LABELS = {
-  nhan_biet: "Nhận biết",
-  thong_hieu: "Thông hiểu",
-  van_dung: "Vận dụng",
-  van_dung_cao: "Vận dụng cao",
-  easy: "Cơ bản",
-  medium: "Trung bình",
-  hard: "Nâng cao"
-};
+function getLevelLabel(level) {
+  const key = `levels.${level}`;
+  const translated = t(key);
+  return translated !== key ? translated : level;
+}
+
+function getTypeLabel(type) {
+  if (type === "true_false") return t("types.true_false");
+  if (type === "short_answer") return t("types.short_answer");
+  if (type === "essay") return t("types.essay");
+  return t("types.multiple_choice");
+}
 
 // ---- Timer state ----
 let timerInterval = null;
@@ -56,6 +60,23 @@ export function initQuizView({ onExit, onFinish }) {
 
   // Dọn dẹp tài nguyên khi rời phòng thi bằng bất kỳ đường nào (kể cả Command Palette)
   window.addEventListener("quitz:leave-quiz", cleanupQuizState);
+  window.addEventListener("quitz:language", () => {
+    syncQuizSoundUi();
+    if (syncPerfUiRef) syncPerfUiRef();
+    const passageEl = document.getElementById("questionPassage");
+    const passageBtn = document.getElementById("passageToggleBtn");
+    if (passageEl && passageBtn) {
+      passageBtn.textContent = passageEl.classList.contains("collapsed")
+        ? t("quiz.passageExpand")
+        : t("quiz.passageCollapse");
+    }
+    const backBtn = passageEl?.querySelector(".passage-back-btn span");
+    if (backBtn) backBtn.textContent = t("quiz.passageBackToQ");
+    const quizScreen = document.getElementById("quizScreen");
+    if (quizScreen && !quizScreen.hidden && engine.current) {
+      renderQuestion({ preserveTimer: true });
+    }
+  });
   document.addEventListener("fullscreenchange", () => {
     if (!document.fullscreenElement) {
       document.body.classList.remove("zen-mode");
@@ -73,10 +94,10 @@ export function initQuizView({ onExit, onFinish }) {
   // Thoát quiz
   document.getElementById("exitQuizBtn").addEventListener("click", async () => {
     const ok = await confirmDialog({
-      title: "Thoát bài thi?",
-      message: "Tiến độ hiện tại sẽ được giữ lại — bạn có thể tiếp tục sau.",
-      okText: "Thoát",
-      cancelText: "Ở lại"
+      title: t("quiz.exitConfirmTitle"),
+      message: t("quiz.exitConfirmMsg"),
+      okText: t("quiz.exitConfirmOk"),
+      cancelText: t("quiz.exitConfirmCancel")
     });
     if (!ok) return;
     cleanupQuizState();
@@ -121,15 +142,15 @@ export function initQuizView({ onExit, onFinish }) {
     }
     const unanswered = Math.max(0, engine.questions.length - answeredCount);
     const flagged = engine.flags.size;
-    let msg = "Bạn có chắc chắn muốn nộp bài thi?";
+    let msg = t("quiz.submitConfirmMsg");
     if (unanswered > 0 || flagged > 0) {
-      msg += ` (Còn ${unanswered} câu chưa làm, ${flagged} câu đã gắn cờ)`;
+      msg += t("quiz.submitConfirmExtra", { unanswered, flagged });
     }
     const ok = await confirmDialog({
-      title: "Nộp bài thi?",
+      title: t("quiz.submitConfirmTitle"),
       message: msg,
-      okText: "Nộp bài",
-      cancelText: "Làm tiếp"
+      okText: t("quiz.submitConfirmOk"),
+      cancelText: t("quiz.submitConfirmCancel")
     });
     if (!ok) return;
 
@@ -151,7 +172,7 @@ export function initQuizView({ onExit, onFinish }) {
     syncBookmarkUi(nowMarked);
     renderDesktopDock();
     toast(
-      nowMarked ? "Đã đánh dấu câu quan trọng." : "Đã bỏ đánh dấu.",
+      nowMarked ? t("quiz.bookmarkedToast") : t("quiz.unbookmarkedToast"),
       { duration: 1400 }
     );
   });
@@ -162,7 +183,7 @@ export function initQuizView({ onExit, onFinish }) {
     syncFlagUi(isFlag);
     renderDesktopDock();
     toast(
-      isFlag ? "Đã gắn cờ câu này để xem lại." : "Đã bỏ cờ phân vân.",
+      isFlag ? t("quiz.flaggedToast") : t("quiz.unflaggedToast"),
       { duration: 1400 }
     );
   });
@@ -180,7 +201,7 @@ export function initQuizView({ onExit, onFinish }) {
       document.documentElement.requestFullscreen().catch(() => {});
     }
     toast(
-      isZen ? "Đã bật chế độ toàn màn hình tập trung." : "Đã tắt chế độ tập trung.",
+      isZen ? t("quiz.zenOnToast") : t("quiz.zenOffToast"),
       { duration: 1500 }
     );
   });
@@ -192,7 +213,7 @@ export function initQuizView({ onExit, onFinish }) {
     syncQuizSoundUi();
     const soundToggle = document.getElementById("soundToggle");
     if (soundToggle) soundToggle.checked = next;
-    toast(next ? "Đã bật âm thanh." : "Đã tắt âm thanh.", { duration: 1200 });
+    toast(next ? t("quiz.soundOnToast") : t("quiz.soundOffToast"), { duration: 1200 });
   });
 
   // Mobile: gom công cụ phụ vào menu "..." để gọn thanh điều khiển
@@ -252,7 +273,7 @@ function syncQuizSoundUi() {
   if (!btn) return;
   const on = isSoundEnabled();
   btn.innerHTML = iconSvg(on ? "Volume2" : "VolumeX", 18);
-  btn.title = on ? "Tắt âm thanh hiệu ứng (Phím M)" : "Bật âm thanh hiệu ứng (Phím M)";
+  btn.title = on ? t("quiz.soundOnTitle") : t("quiz.soundOffTitle");
   btn.classList.toggle("muted-sound", !on);
 }
 
@@ -321,7 +342,7 @@ export function enterQuizScreen() {
   renderQuestion();
 }
 
-export function renderQuestion() {
+export function renderQuestion({ preserveTimer = false } = {}) {
   const question = engine.current;
   if (!question) return;
   const type = questionType(question);
@@ -334,12 +355,12 @@ export function renderQuestion() {
   const mobileMapCount = document.getElementById("mobileMapCount");
   if (mobileMapCount) mobileMapCount.textContent = `${engine.index + 1}/${engine.total}`;
   const sessionLabel = document.getElementById("quizSessionLabel");
-  if (sessionLabel) sessionLabel.textContent = engine.label || "Phiên ôn tập";
+  if (sessionLabel) sessionLabel.textContent = engine.label || t("quiz.sessionLabel");
 
   document.getElementById("questionId").textContent = question.id ? `#${question.id}` : "";
-  document.getElementById("topicBadge").textContent = question.topic || "Quiz";
+  document.getElementById("topicBadge").textContent = localizePartLabel(question.topic) || t("common.quiz");
   document.getElementById("questionTypeBadge").textContent =
-    isFlashcard ? "Flashcard 3D" : TYPE_LABELS[type] || "Trắc nghiệm";
+    isFlashcard ? t("modes.flashcard") : getTypeLabel(type);
 
   // Nút Câu trước
   const prevBtn = document.getElementById("prevQuestionBtn");
@@ -361,7 +382,7 @@ export function renderQuestion() {
   const levelBadge = document.getElementById("levelBadge");
   if (levelBadge) {
     if (question.level) {
-      levelBadge.textContent = LEVEL_LABELS[question.level] || question.level;
+      levelBadge.textContent = getLevelLabel(question.level);
       levelBadge.hidden = false;
     } else {
       levelBadge.hidden = true;
@@ -373,7 +394,7 @@ export function renderQuestion() {
   if (hintBtn) {
     hintBtn.hidden = !question.hint;
     hintBtn.onclick = () => {
-      toast(`💡 Gợi ý: ${question.hint}`, { duration: 4500 });
+      toast(t("quiz.hintToast", { hint: question.hint }), { duration: 4500 });
     };
   }
 
@@ -425,25 +446,27 @@ export function renderQuestion() {
   if (isExam || isFlashcard) {
     nextBtn.classList.add("show");
     nextBtn.disabled = false;
-    setNextLabel(engine.index === engine.total - 1 ? "Xem lại bài" : "Câu tiếp theo");
+    setNextLabel(engine.index === engine.total - 1 ? t("quiz.reviewLabel") : t("quiz.nextLabel"));
   } else if (engine.answered) {
     showNextCta();
   } else {
     nextBtn.classList.remove("show");
     nextBtn.disabled = true;
-    setNextLabel("Câu tiếp theo");
+    setNextLabel(t("quiz.nextLabel"));
   }
 
   // Replay animation
-  const questionCard = document.getElementById("questionCard");
-  questionCard.style.animation = "none";
-  void questionCard.offsetHeight;
-  questionCard.style.animation = "fadeUp 0.35s ease";
+  if (!preserveTimer) {
+    const questionCard = document.getElementById("questionCard");
+    questionCard.style.animation = "none";
+    void questionCard.offsetHeight;
+    questionCard.style.animation = "fadeUp 0.35s ease";
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   // Timer mỗi câu (dừng timer nếu người dùng quay lại câu đã trả lời)
-  if (timerCfg && timerCfg.enabled && timerCfg.mode === "question") {
+  if (!preserveTimer && timerCfg && timerCfg.enabled && timerCfg.mode === "question") {
     if (!engine.answered) {
       remaining = timerCfg.seconds;
       startTimer();
@@ -492,7 +515,7 @@ function renderPassageAndPrompt(question) {
     const split = splitPassageAndPrompt(promptText);
     if (split.hasPassage) {
       passageText = split.passage;
-      promptText = split.prompt || "Dựa vào đoạn trích trên, hãy trả lời câu hỏi sau:";
+      promptText = split.prompt || t("quiz.defaultPassagePrompt");
     }
   }
 
@@ -510,8 +533,8 @@ function renderPassageAndPrompt(question) {
     if (passageBadge) {
       const bTitle = question.passageTitle || contextLead;
       passageBadge.textContent = bTitle
-        ? `BÀI ĐỌC · ${bTitle.toUpperCase()}`
-        : "VĂN BẢN / NGỮ CẢNH ĐỌC HIỂU";
+        ? t("quiz.passagePrefix", { title: bTitle.toUpperCase() })
+        : t("quiz.passageDefaultBadge");
     }
 
     // Hiệu năng cao: Nếu câu hỏi này dùng chung passage với câu trước, không re-render toàn bộ DOM!
@@ -546,7 +569,7 @@ function renderPassageAndPrompt(question) {
     if (!passageFooter) {
       passageFooter = document.createElement("div");
       passageFooter.className = "passage-footer";
-      passageFooter.innerHTML = `<button type="button" class="primary-btn passage-back-btn"><span>← Quay lại làm câu hỏi</span></button>`;
+      passageFooter.innerHTML = `<button type="button" class="primary-btn passage-back-btn"><span>${escapeHtml(t("quiz.passageBackToQ"))}</span></button>`;
       passageFooter.querySelector(".passage-back-btn").addEventListener("click", () => {
         switchToMobileTab("question");
         const qText = document.getElementById("questionText");
@@ -567,7 +590,7 @@ function renderPassageAndPrompt(question) {
 
     const formattedPrompt = formatRichText(promptText);
     promptEl.innerHTML = contextLead
-      ? `<div class="q-context-lead"><span class="q-context-tag">Ngữ cảnh</span> <span class="q-context-name">${escapeHtml(contextLead)}</span></div><div class="q-stem">${formattedPrompt}</div>`
+      ? `<div class="q-context-lead"><span class="q-context-tag">${escapeHtml(t("quiz.contextTag"))}</span> <span class="q-context-name">${escapeHtml(contextLead)}</span></div><div class="q-stem">${formattedPrompt}</div>`
       : formattedPrompt;
   } else {
     lastRenderedPassage = null;
@@ -579,7 +602,7 @@ function renderPassageAndPrompt(question) {
     syncSplitDockLayout(false);
     const formattedPrompt = formatRichText(promptText);
     promptEl.innerHTML = contextLead
-      ? `<div class="q-context-lead"><span class="q-context-tag">Ngữ cảnh</span> <span class="q-context-name">${escapeHtml(contextLead)}</span></div><div class="q-stem">${formattedPrompt}</div>`
+      ? `<div class="q-context-lead"><span class="q-context-tag">${escapeHtml(t("quiz.contextTag"))}</span> <span class="q-context-name">${escapeHtml(contextLead)}</span></div><div class="q-stem">${formattedPrompt}</div>`
       : formattedPrompt;
   }
 }
@@ -626,9 +649,9 @@ function renderMultipleChoice(container, question, isExam = false) {
     const strikeBtn = document.createElement("button");
     strikeBtn.className = "option-strike-btn";
     strikeBtn.type = "button";
-    strikeBtn.setAttribute("aria-label", `Gạch loại trừ phương án ${keyLetter}`);
+    strikeBtn.setAttribute("aria-label", t("quiz.eliminateAria", { key: keyLetter }));
     strikeBtn.setAttribute("aria-pressed", "false");
-    strikeBtn.title = "Gạch loại trừ đáp án này";
+    strikeBtn.title = t("quiz.eliminateTitle");
     strikeBtn.innerHTML = "&times;";
     const toggleEliminate = () => {
       if (btn.classList.contains("disabled")) return;
@@ -836,43 +859,46 @@ export function showQuestionExplanation({
   let statusTheme = "theme-correct";
   let statusPillClass = "is-ok";
   let statusIcon = iconSvg("CircleCheck", 15);
-  let statusLabel = "Chính xác";
+  let statusLabel = t("quiz.statusCorrect");
 
-  if (userChoice === "(Đã tự xem đáp án)") {
+  const isSelfViewed =
+    userChoice === "(Đã tự xem đáp án)" || userChoice === t("quiz.shortSelfViewed");
+
+  if (isSelfViewed) {
     statusTheme = "theme-info";
     statusPillClass = "is-info";
     statusIcon = iconSvg("Lightbulb", 15);
-    statusLabel = "Lời giải chi tiết";
+    statusLabel = t("quiz.statusDetailedSolution");
   } else if (userChoice === null && !customAnswerSummary) {
     statusTheme = "theme-incorrect";
     statusPillClass = "is-bad";
     statusIcon = iconSvg("Clock", 15);
-    statusLabel = "Hết thời gian";
+    statusLabel = t("quiz.statusTimeUp");
   } else if (customAnswerSummary && userChoice === null) {
     if (isCorrect) {
       statusTheme = "theme-correct";
       statusPillClass = "is-ok";
       statusIcon = iconSvg("CircleCheck", 15);
-      statusLabel = "Chính xác";
+      statusLabel = t("quiz.statusCorrect");
     } else {
       statusTheme = "theme-info";
       statusPillClass = "is-info";
       statusIcon = iconSvg("Info", 15);
-      statusLabel = "Đối chiếu kết quả";
+      statusLabel = t("quiz.statusCompare");
     }
   } else if (!isCorrect) {
     statusTheme = "theme-incorrect";
     statusPillClass = "is-bad";
     statusIcon = iconSvg("CircleX", 15);
-    statusLabel = "Chưa chính xác";
+    statusLabel = t("quiz.statusIncorrect");
   }
 
   // 2. Trắc nghiệm: đáp án đúng đã được tô xanh ngay trong danh sách,
   //    chỉ bổ sung chữ cái đúng vào tiêu đề khi người dùng chọn sai.
-  if (!customAnswerSummary && !isCorrect && userChoice !== "(Đã tự xem đáp án)") {
+  if (!customAnswerSummary && !isCorrect && !isSelfViewed) {
     const resolvedAns = resolveOptionDetails(question, question.answer);
     if (resolvedAns.letter) {
-      statusLabel = `Chưa chính xác — Đáp án đúng là ${resolvedAns.letter}`;
+      statusLabel = t("quiz.statusIncorrectWithAns", { letter: resolvedAns.letter });
     }
   }
 
@@ -888,9 +914,9 @@ export function showQuestionExplanation({
       .join("");
     answerSectionHtml = `
       <div class="q-exp-answer-section">
-        <div class="q-exp-section-label">ĐÁP ÁN CHÍNH XÁC</div>
+        <div class="q-exp-section-label">${escapeHtml(t("quiz.correctAnswerLabel"))}</div>
         <div class="q-exp-answer-value">${formatAnswerDisplay(customAnswerSummary)}</div>
-        ${altTags ? `<div class="q-exp-alt-row"><span class="q-exp-alt-label">Cách viết khác:</span>${altTags}</div>` : ""}
+        ${altTags ? `<div class="q-exp-alt-row"><span class="q-exp-alt-label">${escapeHtml(t("quiz.altAnswersLabel"))}</span>${altTags}</div>` : ""}
       </div>
     `;
   }
@@ -902,7 +928,7 @@ export function showQuestionExplanation({
     if (hint && hint !== explanation) {
       bodyContentHtml += `
         <div class="q-exp-hint-note">
-          <span class="q-exp-hint-tag">${iconSvg("Sparkles", 13)} Mẹo ghi nhớ:</span>
+          <span class="q-exp-hint-tag">${iconSvg("Sparkles", 13)} ${escapeHtml(t("quiz.memoryTipLabel"))}</span>
           <span class="q-exp-hint-content">${formatRichText(hint)}</span>
         </div>
       `;
@@ -910,7 +936,7 @@ export function showQuestionExplanation({
   } else if (hint) {
     bodyContentHtml += `
       <div class="q-exp-hint-note standalone">
-        <span class="q-exp-hint-tag">${iconSvg("Sparkles", 13)} Gợi ý:</span>
+        <span class="q-exp-hint-tag">${iconSvg("Sparkles", 13)} ${escapeHtml(t("quiz.hintLabel"))}</span>
         <span class="q-exp-hint-content">${formatRichText(hint)}</span>
       </div>
     `;
@@ -920,13 +946,13 @@ export function showQuestionExplanation({
     if (ansFallback) {
       bodyContentHtml += `
         <div class="q-exp-empty-note">
-          Lựa chọn chính xác cho câu này là <strong>${escapeHtml(ansFallback)}</strong>.
+          ${t("quiz.fallbackCorrectChoiceHtml", { ans: escapeHtml(ansFallback) })}
         </div>
       `;
     }
   } else if (isCorrect) {
     bodyContentHtml += `
-      <div class="q-exp-empty-note">Bạn đã ghi nhớ chính xác câu này.</div>
+      <div class="q-exp-empty-note">${escapeHtml(t("quiz.rememberedNote"))}</div>
     `;
   }
 
@@ -953,7 +979,7 @@ export function showQuestionExplanation({
         </div>
       </div>
       ${answerSectionHtml}
-      ${bodyContentHtml ? `<div class="q-exp-body ${answerSectionHtml ? "q-exp-body-divider" : ""}">${answerSectionHtml ? `<div class="q-exp-section-label">GIẢI THÍCH CHI TIẾT</div>` : ""}${bodyContentHtml}</div>` : ""}
+      ${bodyContentHtml ? `<div class="q-exp-body ${answerSectionHtml ? "q-exp-body-divider" : ""}">${answerSectionHtml ? `<div class="q-exp-section-label">${escapeHtml(t("quiz.explanationSectionLabel"))}</div>` : ""}${bodyContentHtml}</div>` : ""}
     </div>
   `;
 
@@ -990,8 +1016,8 @@ function setupFlashcard3D() {
 
     toast(
       correct
-        ? "Đã thuộc! Câu này sẽ dãn cách ôn lại sau."
-        : "Đã lên lịch ôn lại sau 10 phút.",
+        ? t("quiz.fcGoodToast")
+        : t("quiz.fcAgainToast"),
       { duration: 1500 }
     );
     persistSession();
@@ -1024,13 +1050,13 @@ function renderFlashcard3D(question) {
     let sol = question.answer || "";
     if (!sol && Array.isArray(question.items) && question.items.length > 0) {
       sol = question.items
-        .map((it, idx) => `${"abcd"[idx] || idx + 1}) ${it.text} — **${it.correct ? "Đúng" : "Sai"}**`)
+        .map((it, idx) => `${"abcd"[idx] || idx + 1}) ${it.text} — **${it.correct ? t("quiz.tfTrue") : t("quiz.tfFalse")}**`)
         .join("\n");
     }
     if (question.explanation) {
-      sol += `\n\n**Lời giải chi tiết:**\n${question.explanation}`;
+      sol += `\n\n**${t("quiz.fcExplanationLabel")}**\n${question.explanation}`;
     }
-    backText.innerHTML = formatRichText(sol || "Chưa có đáp án.");
+    backText.innerHTML = formatRichText(sol || t("quiz.fcNoAnswer"));
     backText.scrollTop = 0;
   }
 }
@@ -1074,7 +1100,7 @@ function updateTimerUi() {
 
 function onTimeout() {
   if (timerCfg && timerCfg.mode === "total") {
-    toast("Hết giờ làm bài! Hệ thống tự động nộp bài.", { type: "info", duration: 2500 });
+    toast(t("quiz.timeoutTotalToast"), { type: "info", duration: 2500 });
     if (engine.studyMode === "exam") {
       const analytics = engine.submitExam();
       if (analytics?.answeredCount > 0) {
@@ -1090,7 +1116,7 @@ function onTimeout() {
   const type = questionType(question);
 
   if (type === "essay" || engine.studyMode === "flashcard" || engine.studyMode === "exam") {
-    toast("Hết giờ cho câu này.", { duration: 1400 });
+    toast(t("quiz.timeoutQToast"), { duration: 1400 });
     goNext(finishCallback);
     return;
   }
@@ -1122,7 +1148,7 @@ function onTimeout() {
   }
 
   showNextCta();
-  toast("Hết giờ! Đáp án đúng đã được tô sáng.", { type: "error", duration: 2000 });
+  toast(t("quiz.timeoutHighlightToast"), { type: "error", duration: 2000 });
   persistSession();
 }
 
@@ -1148,7 +1174,7 @@ function renderEssay(container, question, isExam = false) {
 
     const textarea = document.createElement("textarea");
     textarea.className = "input essay-exam-input";
-    textarea.placeholder = "Nhập bài làm / dàn ý câu trả lời tự luận của bạn (sẽ đối chiếu đáp án khi nộp bài)...";
+    textarea.placeholder = t("quiz.essayExamPlaceholder");
     textarea.rows = 5;
     if (currentAnswer) {
       textarea.value = currentAnswer.value ?? "";
@@ -1165,11 +1191,11 @@ function renderEssay(container, question, isExam = false) {
 
   const hint = document.createElement("p");
   hint.className = "flashcard-hint";
-  hint.textContent = "Tự trả lời trong đầu trước, sau đó lật thẻ để kiểm tra.";
+  hint.textContent = t("quiz.essayHint");
 
   const flipBtn = document.createElement("button");
   flipBtn.className = "toggle-answer-btn";
-  flipBtn.innerHTML = `${iconSvg("RotateCw", 17)} Lật thẻ xem đáp án`;
+  flipBtn.innerHTML = `${iconSvg("RotateCw", 17)} ${escapeHtml(t("quiz.essayFlipBtn"))}`;
 
   const answerDiv = document.createElement("div");
   answerDiv.className = "essay-answer";
@@ -1177,7 +1203,7 @@ function renderEssay(container, question, isExam = false) {
 
   const label = document.createElement("div");
   label.className = "essay-answer-label";
-  label.textContent = "ĐÁP ÁN GỢI Ý";
+  label.textContent = t("quiz.essaySuggestedLabel");
   const content = document.createElement("div");
   content.className = "essay-answer-content";
   content.appendChild(buildEssayAnswerNodes(question.answer));
@@ -1187,7 +1213,7 @@ function renderEssay(container, question, isExam = false) {
     const expDiv = document.createElement("div");
     expDiv.className = "short-reveal-explanation";
     expDiv.style.marginTop = "12px";
-    expDiv.innerHTML = `<strong>Hướng dẫn chấm:</strong> ${formatRichText(question.explanation)}`;
+    expDiv.innerHTML = `<strong>${escapeHtml(t("quiz.essayGradingLabel"))}</strong> ${formatRichText(question.explanation)}`;
     answerDiv.appendChild(expDiv);
   }
 
@@ -1205,15 +1231,13 @@ function renderEssay(container, question, isExam = false) {
 
     const statusPill = document.createElement("div");
     statusPill.className = `short-feedback ${correct ? "ok" : "bad"}`;
-    statusPill.textContent = correct
-      ? "Đã tự xác nhận: Bạn đã nhớ / Đạt yêu cầu!"
-      : "Đã tự xác nhận: Đánh dấu cần ôn tập lại.";
+    statusPill.textContent = correct ? t("quiz.essaySelfOk") : t("quiz.essaySelfBad");
     answerDiv.appendChild(statusPill);
 
     toast(
       correct
-        ? `Tuyệt vời! +${fmtScore(result?.earned || question.points || 1)}đ`
-        : "Đã lưu vào danh sách câu cần ôn tập.",
+        ? t("quiz.essayToastOk", { pts: fmtScore(result?.earned || question.points || 1) })
+        : t("quiz.essayToastBad"),
       { duration: 1600 }
     );
     showNextCta();
@@ -1222,12 +1246,12 @@ function renderEssay(container, question, isExam = false) {
 
   const againBtn = document.createElement("button");
   againBtn.className = "grade-btn again";
-  againBtn.innerHTML = `${iconSvg("X", 17)} Chưa thuộc`;
+  againBtn.innerHTML = `${iconSvg("X", 17)} ${escapeHtml(t("quiz.essayAgainBtn"))}`;
   againBtn.addEventListener("click", () => grade(false));
 
   const goodBtn = document.createElement("button");
   goodBtn.className = "grade-btn good";
-  goodBtn.innerHTML = `${iconSvg("CircleCheck", 17)} Đã thuộc`;
+  goodBtn.innerHTML = `${iconSvg("CircleCheck", 17)} ${escapeHtml(t("quiz.essayGoodBtn"))}`;
   goodBtn.addEventListener("click", () => grade(true));
 
   gradeDiv.append(againBtn, goodBtn);
@@ -1239,9 +1263,7 @@ function renderEssay(container, question, isExam = false) {
     gradeDiv.hidden = true;
     const statusPill = document.createElement("div");
     statusPill.className = `short-feedback ${currentAnswer.ok ? "ok" : "bad"}`;
-    statusPill.textContent = currentAnswer.ok
-      ? "Đã tự xác nhận: Bạn đã nhớ / Đạt yêu cầu!"
-      : "Đã tự xác nhận: Đánh dấu cần ôn tập lại.";
+    statusPill.textContent = currentAnswer.ok ? t("quiz.essaySelfOk") : t("quiz.essaySelfBad");
     answerDiv.appendChild(statusPill);
     container.append(hint, flipBtn, answerDiv);
     return;
@@ -1296,7 +1318,7 @@ function renderTrueFalse(container, question, isExam = false) {
       }
     };
 
-    for (const [value, labelText] of [[true, "Đúng"], [false, "Sai"]]) {
+    for (const [value, labelText] of [[true, t("quiz.tfTrue")], [false, t("quiz.tfFalse")]]) {
       const btn = document.createElement("button");
       btn.className = "tf-btn";
       btn.type = "button";
@@ -1318,7 +1340,7 @@ function renderTrueFalse(container, question, isExam = false) {
   if (!isExam) {
     const submit = document.createElement("button");
     submit.className = "primary-btn submit-answer-btn";
-    submit.textContent = "Xác nhận";
+    submit.textContent = t("quiz.tfConfirmBtn");
     submit.addEventListener("click", () => submitTrueFalse(container, question, choices));
     container.appendChild(submit);
 
@@ -1346,8 +1368,8 @@ function submitTrueFalse(container, question, choices) {
   showTfFeedback(container, question, result.choices, result);
   toast(
     result.ok
-      ? `Chính xác! +${fmtScore(result.earned)}đ`
-      : `Đúng ${result.correctCount}/${question.items.length} ý · +${fmtScore(result.earned)}đ`,
+      ? t("quiz.tfToastOk", { pts: fmtScore(result.earned) })
+      : t("quiz.tfToastPartial", { correct: result.correctCount, total: question.items.length, pts: fmtScore(result.earned) }),
     { duration: 1800 }
   );
   showNextCta();
@@ -1378,11 +1400,11 @@ function showTfFeedback(container, question, chosen, result) {
 
   const chip = document.createElement("div");
   chip.className = "tf-score";
-  chip.textContent = `Điểm câu này: +${fmtScore(result.earned)}đ / ${fmtScore(result.maxPoints)}đ`;
+  chip.textContent = t("quiz.tfScoreChip", { earned: fmtScore(result.earned), max: fmtScore(result.maxPoints) });
   container.appendChild(chip);
 
   const tfSummary = (question.items || [])
-    .map((item, idx) => `${"abcd"[idx] || idx + 1}) ${item.correct ? "Đúng" : "Sai"}`)
+    .map((item, idx) => `${"abcd"[idx] || idx + 1}) ${item.correct ? t("quiz.tfTrue") : t("quiz.tfFalse")}`)
     .join(" · ");
 
   showQuestionExplanation({
@@ -1411,8 +1433,8 @@ function renderShortAnswer(container, question, isExam = false) {
   input.inputMode = isNumericOnly ? "decimal" : "text";
   input.autocomplete = "off";
   input.placeholder = isNumericOnly
-    ? "Nhập đáp án số (VD: -1.5 hoặc 0.25)..."
-    : "Nhập câu trả lời của bạn...";
+    ? t("quiz.shortPlaceholderNum")
+    : t("quiz.shortPlaceholderText");
 
   if (currentAnswer) {
     input.value = currentAnswer.value ?? "";
@@ -1430,7 +1452,7 @@ function renderShortAnswer(container, question, isExam = false) {
     const submitBtn = document.createElement("button");
     submitBtn.className = "short-submit-btn";
     submitBtn.type = "button";
-    submitBtn.innerHTML = `<span>Gửi</span><span class="short-kbd-hint">↵</span>`;
+    submitBtn.innerHTML = `<span>${escapeHtml(t("quiz.shortSendBtn"))}</span><span class="short-kbd-hint">↵</span>`;
     submitBtn.addEventListener("click", () => submitShortAnswer(container, question, input.value));
 
     input.addEventListener("keydown", (e) => {
@@ -1444,7 +1466,7 @@ function renderShortAnswer(container, question, isExam = false) {
 
     const fieldLabel = document.createElement("div");
     fieldLabel.className = "short-field-label";
-    fieldLabel.innerHTML = `<span class="short-field-title">Câu trả lời của bạn</span>`;
+    fieldLabel.innerHTML = `<span class="short-field-title">${escapeHtml(t("quiz.shortYourLabel"))}</span>`;
     box.appendChild(fieldLabel);
 
     inputWrap.appendChild(submitBtn);
@@ -1455,12 +1477,12 @@ function renderShortAnswer(container, question, isExam = false) {
 
     const hint = document.createElement("span");
     hint.className = "short-hint-text";
-    hint.innerHTML = `Nhấn <kbd>Enter ↵</kbd> để kiểm tra đáp án`;
+    hint.innerHTML = t("quiz.shortEnterHintHtml");
 
     const revealBtn = document.createElement("button");
     revealBtn.className = "short-reveal-btn";
     revealBtn.type = "button";
-    revealBtn.textContent = "Xem đáp án";
+    revealBtn.textContent = t("quiz.shortRevealBtn");
     revealBtn.addEventListener("click", () => revealShortAnswer(container, question));
 
     actionsBar.append(hint, revealBtn);
@@ -1499,7 +1521,7 @@ function revealShortAnswer(container, question) {
   head.className = "short-reveal-head";
   const label = document.createElement("span");
   label.className = "short-reveal-label";
-  label.textContent = "ĐÁP ÁN CHUẨN";
+  label.textContent = t("quiz.shortStandardLabel");
   head.appendChild(label);
 
   const ans = document.createElement("div");
@@ -1515,12 +1537,12 @@ function revealShortAnswer(container, question) {
   const badBtn = document.createElement("button");
   badBtn.className = "short-grade-btn bad";
   badBtn.type = "button";
-  badBtn.innerHTML = `<span>✖ Cần ôn lại</span>`;
+  badBtn.innerHTML = `<span>${escapeHtml(t("quiz.shortNeedReviewBtn"))}</span>`;
 
   const okBtn = document.createElement("button");
   okBtn.className = "short-grade-btn ok";
   okBtn.type = "button";
-  okBtn.innerHTML = `<span>✔ Đã nhớ đúng</span>`;
+  okBtn.innerHTML = `<span>${escapeHtml(t("quiz.shortRememberedBtn"))}</span>`;
 
   const finalize = (isCorrect) => {
     gradeRow.remove();
@@ -1533,17 +1555,17 @@ function revealShortAnswer(container, question) {
     recordStudyActivity(1);
     if (isCorrect) {
       playCorrectSound();
-      toast(`Tuyệt vời! +${fmtScore(result?.earned || question.points || 1)}đ`, { type: "success", duration: 1800 });
+      toast(t("quiz.essayToastOk", { pts: fmtScore(result?.earned || question.points || 1) }), { type: "success", duration: 1800 });
     } else {
       playWrongSound();
-      toast("Đã lưu vào danh sách câu cần ôn tập.", { type: "info", duration: 1800 });
+      toast(t("quiz.essayToastBad"), { type: "info", duration: 1800 });
     }
     if (timerCfg && timerCfg.enabled && timerCfg.mode === "question") stopTimer();
     recordReview(srsKey, isCorrect, { ...question });
 
     showQuestionExplanation({
       question,
-      userChoice: isCorrect ? question.answer : "(Đã tự xem đáp án)",
+      userChoice: isCorrect ? question.answer : t("quiz.shortSelfViewed"),
       isCorrect,
       animate: true,
       customAnswerSummary: question.answer,
@@ -1566,7 +1588,7 @@ function revealShortAnswer(container, question) {
 function submitShortAnswer(container, question, text) {
   const trimmed = String(text || "").trim();
   if (!trimmed) {
-    toast("Vui lòng nhập câu trả lời trước khi gửi!", { type: "info" });
+    toast(t("quiz.shortEmptyToast"), { type: "info" });
     const input = container.querySelector(".short-input");
     if (input) input.focus();
     return;
@@ -1584,8 +1606,8 @@ function submitShortAnswer(container, question, text) {
   showShortFeedback(container, question, result);
   toast(
     result.ok
-      ? `Chính xác! +${fmtScore(result.earned)}đ`
-      : `Chưa chính xác. Đáp án: ${question.answer}`,
+      ? t("quiz.shortToastOk", { pts: fmtScore(result.earned) })
+      : t("quiz.shortToastBad", { answer: question.answer }),
     { duration: 1800 }
   );
   showNextCta();
@@ -1614,8 +1636,8 @@ function showShortFeedback(container, question, result) {
     fieldLabel.classList.remove("is-ok", "is-bad");
     fieldLabel.classList.add(result.ok ? "is-ok" : "is-bad");
     fieldLabel.innerHTML = `
-      <span class="short-field-title">Câu trả lời của bạn</span>
-      <span class="short-field-status">${result.ok ? "✓ Chính xác" : "✕ Chưa chính xác"}</span>
+      <span class="short-field-title">${escapeHtml(t("quiz.shortYourLabel"))}</span>
+      <span class="short-field-status">${escapeHtml(result.ok ? t("quiz.shortBadgeOk") : t("quiz.shortBadgeBad"))}</span>
     `;
   }
 
@@ -1630,13 +1652,6 @@ function showShortFeedback(container, question, result) {
 }
 
 // ---------- Tiện ích chung ----------
-const TYPE_LABELS = {
-  multiple_choice: "Trắc nghiệm",
-  true_false: "Đúng – Sai",
-  short_answer: "Trả lời ngắn",
-  essay: "Tự luận"
-};
-
 function questionType(question) {
   return getQuestionType(question);
 }
@@ -1644,7 +1659,7 @@ function questionType(question) {
 function showNextCta() {
   const nextBtn = document.getElementById("nextBtn");
   nextBtn.disabled = false;
-  setNextLabel(engine.index === engine.total - 1 ? "Xem kết quả" : "Câu tiếp theo");
+  setNextLabel(engine.index === engine.total - 1 ? t("quiz.viewResultLabel") : t("quiz.nextLabel"));
   nextBtn.classList.add("show");
 }
 
@@ -1706,7 +1721,7 @@ function setupPassageToggle() {
 
   btn.addEventListener("click", () => {
     const isCollapsed = passageEl.classList.toggle("collapsed");
-    btn.textContent = isCollapsed ? "Mở rộng ▾" : "Thu gọn ▴";
+    btn.textContent = isCollapsed ? t("quiz.passageExpand") : t("quiz.passageCollapse");
   });
 }
 
@@ -1735,7 +1750,7 @@ function setupStickyPrompt() {
 function updateStickyBarText(question) {
   const counter = document.getElementById("stickyCounter");
   const text = document.getElementById("stickyText");
-  if (counter) counter.textContent = `Câu ${engine.index + 1}`;
+  if (counter) counter.textContent = t("quiz.stickyCounter", { num: engine.index + 1 });
   if (text) {
     const raw = (question.question || "").replace(/\n+/g, " ").trim();
     text.textContent = raw.length > 95 ? `${raw.slice(0, 95)}...` : raw;
@@ -2021,9 +2036,7 @@ function setupPerfToggle() {
   const syncUi = () => {
     const isEco = perf.isLowPerf();
     btn.classList.toggle("active-eco", isEco);
-    btn.title = isEco
-      ? "Đang bật chế độ máy nhẹ (60fps tiết kiệm pin). Nhấp để bật đồ họa đầy đủ"
-      : "Chế độ máy nhẹ (Tiết kiệm pin & mượt mà trên máy yếu)";
+    btn.title = isEco ? t("quiz.perfOnTitle") : t("quiz.perfOffTitle");
   };
   syncPerfUiRef = syncUi;
 
@@ -2034,9 +2047,7 @@ function setupPerfToggle() {
     const ecoToggle = document.getElementById("ecoModeToggle");
     if (ecoToggle) ecoToggle.checked = next;
     toast(
-      next
-        ? "Đã bật Chế độ máy nhẹ (Tối ưu 60fps & tiết kiệm pin)."
-        : "Đã bật Chế độ đồ họa đầy đủ.",
+      next ? t("quiz.perfOnToast") : t("quiz.perfOffToast"),
       { duration: 1800 }
     );
   });
@@ -2054,7 +2065,7 @@ function renderDesktopDock() {
 
   const modePill = document.getElementById("dockModePill");
   if (modePill) {
-    modePill.textContent = isExam ? "Thi thử" : isFlashcard ? "Flashcard 3D" : "Luyện tập";
+    modePill.textContent = isExam ? t("modes.exam") : isFlashcard ? t("modes.flashcard") : t("modes.practice");
   }
 
   let answeredCount = 0;
@@ -2081,7 +2092,11 @@ function renderDesktopDock() {
       : String(correctCount);
   }
   if (scoreLbl) {
-    scoreLbl.textContent = isExam ? "Còn lại" : isFlashcard ? "Thuộc" : "Đúng";
+    scoreLbl.textContent = isExam
+      ? t("quiz.dockRemaining")
+      : isFlashcard
+        ? t("quiz.dockMastered")
+        : t("quiz.dockCorrect");
   }
 
   const shortcutsGrid = document.getElementById("dockShortcutsGrid");
@@ -2089,29 +2104,29 @@ function renderDesktopDock() {
     const isEssayPractice = !isExam && !isFlashcard && engine.current && questionType(engine.current) === "essay";
     shortcutsGrid.innerHTML = isFlashcard
       ? `
-        <span><kbd>Space</kbd> Lật thẻ</span>
-        <span><kbd>1</kbd> Chưa thuộc</span>
-        <span><kbd>2</kbd> Đã thuộc</span>
-        <span><kbd>←/→</kbd> Chuyển</span>
-        <span><kbd>B</kbd> Lưu câu</span>
-        <span><kbd>Z</kbd> Tập trung</span>
+        <span><kbd>Space</kbd> ${escapeHtml(t("quiz.shortcutFlip"))}</span>
+        <span><kbd>1</kbd> ${escapeHtml(t("quiz.shortcutAgain"))}</span>
+        <span><kbd>2</kbd> ${escapeHtml(t("quiz.shortcutGood"))}</span>
+        <span><kbd>←/→</kbd> ${escapeHtml(t("quiz.shortcutNav"))}</span>
+        <span><kbd>B</kbd> ${escapeHtml(t("quiz.shortcutSave"))}</span>
+        <span><kbd>Z</kbd> ${escapeHtml(t("quiz.shortcutFocus"))}</span>
       `
       : isEssayPractice
         ? `
-          <span><kbd>Space</kbd> Lật thẻ</span>
-          <span><kbd>1/2</kbd> Đánh giá</span>
-          <span><kbd>Enter</kbd> Tiếp</span>
-          <span><kbd>←/→</kbd> Chuyển</span>
-          <span><kbd>F</kbd> Gắn cờ</span>
-          <span><kbd>Z</kbd> Tập trung</span>
+          <span><kbd>Space</kbd> ${escapeHtml(t("quiz.shortcutFlip"))}</span>
+          <span><kbd>1/2</kbd> ${escapeHtml(t("quiz.shortcutGrade"))}</span>
+          <span><kbd>Enter</kbd> ${escapeHtml(t("quiz.shortcutNext"))}</span>
+          <span><kbd>←/→</kbd> ${escapeHtml(t("quiz.shortcutNav"))}</span>
+          <span><kbd>F</kbd> ${escapeHtml(t("quiz.shortcutFlag"))}</span>
+          <span><kbd>Z</kbd> ${escapeHtml(t("quiz.shortcutFocus"))}</span>
         `
         : `
-          <span><kbd>1-4 / A-D</kbd> Chọn</span>
-          <span><kbd>Enter</kbd> Tiếp</span>
-          <span><kbd>←/→</kbd> Chuyển</span>
-          <span><kbd>F</kbd> Gắn cờ</span>
-          <span><kbd>S</kbd> Giấy nháp</span>
-          <span><kbd>Z</kbd> Tập trung</span>
+          <span><kbd>1-4 / A-D</kbd> ${escapeHtml(t("quiz.shortcutSelect"))}</span>
+          <span><kbd>Enter</kbd> ${escapeHtml(t("quiz.shortcutNext"))}</span>
+          <span><kbd>←/→</kbd> ${escapeHtml(t("quiz.shortcutNav"))}</span>
+          <span><kbd>F</kbd> ${escapeHtml(t("quiz.shortcutFlag"))}</span>
+          <span><kbd>S</kbd> ${escapeHtml(t("quiz.shortcutScratchpad"))}</span>
+          <span><kbd>Z</kbd> ${escapeHtml(t("quiz.shortcutFocus"))}</span>
         `;
   }
 

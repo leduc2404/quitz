@@ -17,12 +17,13 @@ import { iconSvg, hydrateIcons } from "../icons.js";
 import { confirmDialog } from "../confirm.js";
 import { showTab } from "../router.js";
 import { toast, toastError, toastSuccess } from "../toast.js";
+import { t, getLocale } from "../../i18n/index.js";
 
-const MODE_LABELS = {
-  exam: "Thi thử",
-  practice: "Luyện tập",
-  flashcard: "Flashcard 3D"
-};
+function getModeLabel(studyMode) {
+  if (studyMode === "exam") return t("modes.exam");
+  if (studyMode === "flashcard") return t("modes.flashcard");
+  return t("modes.practice");
+}
 
 export function initProfileView() {
   const soundToggle = document.getElementById("soundToggle");
@@ -31,7 +32,7 @@ export function initProfileView() {
     soundToggle.addEventListener("change", (e) => {
       setSoundEnabled(e.target.checked);
       toast(
-        e.target.checked ? "Đã bật âm thanh hiệu ứng." : "Đã tắt âm thanh hiệu ứng.",
+        e.target.checked ? t("profile.soundOn") : t("profile.soundOff"),
         { duration: 1400 }
       );
     });
@@ -44,9 +45,7 @@ export function initProfileView() {
     ecoToggle.addEventListener("change", (e) => {
       perf.setLowPerfMode(e.target.checked);
       toast(
-        e.target.checked
-          ? "Đã bật chế độ Siêu mượt 60fps (Eco Mode)."
-          : "Đã bật chế độ Hiệu ứng đồ họa đầy đủ.",
+        e.target.checked ? t("profile.ecoOn") : t("profile.ecoOff"),
         { duration: 1600 }
       );
     });
@@ -59,7 +58,7 @@ export function initProfileView() {
     const next = saveDailyGoal(getDailyGoal() + delta);
     syncGoal();
     window.dispatchEvent(new CustomEvent("quitz:goal", { detail: next }));
-    toast(`Mục tiêu mới: ${next} câu mỗi ngày.`, { duration: 1400 });
+    toast(t("profile.goalUpdatedToast", { count: next }), { duration: 1400 });
   };
   document.getElementById("goalMinus")?.addEventListener("click", () => bumpGoal(-5));
   document.getElementById("goalPlus")?.addEventListener("click", () => bumpGoal(5));
@@ -71,7 +70,7 @@ export function initProfileView() {
     exportAllBtn.addEventListener("click", () => {
       const quizzes = getState().quizzes || [];
       if (quizzes.length === 0) {
-        toastError("Chưa có bộ đề nào trong thư viện để sao lưu.");
+        toastError(t("profile.backupEmptyLibrary"));
         return;
       }
       const backupPayload = {
@@ -89,7 +88,7 @@ export function initProfileView() {
       a.download = `quitz-backup-${localDateKey()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toastSuccess(`Đã xuất file sao lưu (${quizzes.length} bộ đề).`);
+      toastSuccess(t("profile.backupExportedToast", { count: quizzes.length }));
     });
   }
 
@@ -107,13 +106,13 @@ export function initProfileView() {
         const data = JSON.parse(text);
         const restored = importBackupData(data);
         if (restored > 0) {
-          toastSuccess(`Đã khôi phục thành công ${restored} bộ đề vào Thư viện!`);
+          toastSuccess(t("profile.backupRestoredToast", { count: restored }));
           showTab("libraryScreen");
         } else {
-          toastError("Không tìm thấy bộ đề hợp lệ trong file sao lưu.");
+          toastError(t("profile.backupInvalidError"));
         }
       } catch (err) {
-        toastError(`Không thể đọc file sao lưu: ${err.message}`);
+        toastError(t("profile.backupReadError", { msg: err.message }));
       }
     });
   }
@@ -122,15 +121,15 @@ export function initProfileView() {
   if (clearBtn) {
     clearBtn.addEventListener("click", async () => {
       const ok = await confirmDialog({
-        title: "Xóa lịch sử khảo thí?",
-        message: "Toàn bộ thống kê lượt thi và lịch sử luyện tập sẽ bị xóa khỏi thiết bị này.",
-        okText: "Xóa lịch sử",
+        title: t("profile.clearTitle"),
+        message: t("profile.clearMsg"),
+        okText: t("profile.clearOk"),
         danger: true
       });
       if (!ok) return;
       clearAttempts();
       renderProfileDashboard();
-      toast("Đã xóa lịch sử khảo thí.", { duration: 1500 });
+      toast(t("profile.clearedToast"), { duration: 1500 });
     });
   }
 
@@ -145,6 +144,7 @@ export function initProfileView() {
     }
   });
 
+  window.addEventListener("quitz:language", renderProfileDashboard);
   renderProfileDashboard();
 }
 
@@ -175,7 +175,7 @@ export function renderProfileDashboard() {
   if (pPace) pPace.textContent = avgPace > 0 ? `${avgPace}s` : "--s";
 
   const pStr = document.getElementById("pStreak");
-  if (pStr) pStr.textContent = `${streak} ngày`;
+  if (pStr) pStr.textContent = t("common.days", { count: streak });
 
   // 2. Cập nhật danh sách lịch sử làm bài
   const list = document.getElementById("attemptsList");
@@ -188,7 +188,7 @@ export function renderProfileDashboard() {
     if (clearBtn) clearBtn.hidden = true;
     const empty = document.createElement("div");
     empty.className = "attempts-empty";
-    empty.innerHTML = `${iconSvg("BookOpen", 28)}<span>Chưa có lượt thi nào. Hãy bắt đầu luyện tập hoặc thi thử để xem thống kê chi tiết!</span>`;
+    empty.innerHTML = `${iconSvg("BookOpen", 28)}<span>${t("profile.attemptsEmpty")}</span>`;
     list.appendChild(empty);
     return;
   }
@@ -207,11 +207,11 @@ export function renderProfileDashboard() {
 
     const name = document.createElement("span");
     name.className = "attempt-name";
-    name.textContent = a.quizName || "Bài thi";
+    name.textContent = a.quizName || t("profile.attemptDefaultName");
 
     const modeBadge = document.createElement("span");
     modeBadge.className = `attempt-mode-badge ${a.studyMode || "practice"}`;
-    modeBadge.textContent = MODE_LABELS[a.studyMode] || "Luyện tập";
+    modeBadge.textContent = getModeLabel(a.studyMode);
 
     nameRow.append(name, modeBadge);
 
@@ -219,7 +219,7 @@ export function renderProfileDashboard() {
     meta.className = "attempt-meta";
 
     const dateStr = a.date
-      ? new Date(a.date).toLocaleDateString("vi-VN", {
+      ? new Date(a.date).toLocaleDateString(getLocale(), {
           day: "2-digit",
           month: "2-digit",
           hour: "2-digit",
@@ -227,8 +227,8 @@ export function renderProfileDashboard() {
         })
       : "";
 
-    const paceStr = a.avgPace ? ` · ${a.avgPace}s/câu` : "";
-    const wrongStr = a.wrongCount != null ? ` · ${a.wrongCount} câu sai` : "";
+    const paceStr = a.avgPace ? t("profile.attemptPaceSuffix", { sec: a.avgPace }) : "";
+    const wrongStr = a.wrongCount != null ? t("profile.attemptWrongSuffix", { count: a.wrongCount }) : "";
     meta.textContent = `${dateStr}${paceStr}${wrongStr}`;
 
     left.append(nameRow, meta);
@@ -292,12 +292,12 @@ function renderHeatmap() {
       } else {
         total += count;
         cell.className = `hm-cell lv${level(count)}`;
-        cell.title = `${date.toLocaleDateString("vi-VN")}: ${count} câu`;
+        cell.title = t("profile.heatmapTooltip", { date: date.toLocaleDateString(getLocale()), count });
       }
       grid.appendChild(cell);
     }
   }
 
   const badge = document.getElementById("heatmapTotalBadge");
-  if (badge) badge.textContent = `${total} câu / 15 tuần`;
+  if (badge) badge.textContent = t("profile.heatmapBadge", { total });
 }

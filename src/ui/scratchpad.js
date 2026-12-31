@@ -1,5 +1,6 @@
 // Digital Scratchpad Studio — giấy nháp điện tử đa màu sắc, lưới tọa độ, Undo & ghi chú tính toán.
 import { iconSvg } from "./icons.js";
+import { t } from "../i18n/index.js";
 
 let modal = null;
 let canvas = null;
@@ -16,16 +17,50 @@ function getInkContrastColor() {
 }
 
 const COLORS = [
-  { color: "#4F7CFF", label: "Xanh Cobalt" },
-  { color: "#06B6D4", label: "Xanh Cyan" },
-  { color: "#10B981", label: "Xanh Ngọc" },
-  { color: "#F59E0B", label: "Vàng Hổ phách" },
-  { color: "#F43F5E", label: "Đỏ Hồng" },
-  { color: "contrast", label: "Mực chữ chuẩn" }
+  { color: "#4F7CFF", labelKey: "scratchpad.colorCobalt" },
+  { color: "#06B6D4", labelKey: "scratchpad.colorCyan" },
+  { color: "#10B981", labelKey: "scratchpad.colorEmerald" },
+  { color: "#F59E0B", labelKey: "scratchpad.colorAmber" },
+  { color: "#F43F5E", labelKey: "scratchpad.colorRose" },
+  { color: "contrast", labelKey: "scratchpad.colorContrast" }
 ];
 
 export function initScratchpad() {
-  if (!modal) createScratchpadModal();
+  if (!modal) {
+    createScratchpadModal();
+    window.addEventListener("quitz:language", syncScratchpadLanguage);
+  }
+}
+
+function syncScratchpadLanguage() {
+  if (!modal) return;
+  modal.querySelector(".scratchpad-sheet")?.setAttribute("aria-label", t("scratchpad.dialogAria"));
+  const setBtn = (id, titleKey, labelKey) => {
+    const btn = modal.querySelector(`#${id}`);
+    if (!btn) return;
+    btn.title = t(titleKey);
+    const span = btn.querySelector("span");
+    if (span) span.textContent = t(labelKey);
+  };
+  setBtn("spPenBtn", "scratchpad.penTitle", "scratchpad.penLabel");
+  setBtn("spEraserBtn", "scratchpad.eraserTitle", "scratchpad.eraserLabel");
+  setBtn("spUndoBtn", "scratchpad.undoTitle", "scratchpad.undoLabel");
+  setBtn("spGridBtn", "scratchpad.gridTitle", "scratchpad.gridLabel");
+  setBtn("spClearBtn", "scratchpad.clearTitle", "scratchpad.clearLabel");
+  modal.querySelector("#spColorBar")?.setAttribute("aria-label", t("scratchpad.colorsAria"));
+  modal.querySelector("#spCloseBtn")?.setAttribute("aria-label", t("common.close"));
+  const notes = modal.querySelector("#spNotes");
+  if (notes) {
+    notes.setAttribute("aria-label", t("scratchpad.notesAria"));
+    notes.placeholder = t("scratchpad.notesPlaceholder");
+  }
+  modal.querySelectorAll(".sp-color-dot").forEach((dot, idx) => {
+    const c = COLORS[idx];
+    if (!c) return;
+    const lbl = t(c.labelKey);
+    dot.setAttribute("aria-label", lbl);
+    dot.title = lbl;
+  });
 }
 
 export function openScratchpad() {
@@ -60,30 +95,31 @@ function createScratchpadModal() {
   const swatchesHtml = COLORS.map((c, idx) => {
     const isContrast = c.color === "contrast";
     const resolved = isContrast ? getInkContrastColor() : c.color;
-    return `<button type="button" class="sp-color-dot ${idx === 0 ? "active" : ""}" data-color="${resolved}" ${isContrast ? 'data-contrast="true"' : ""} aria-label="${c.label}" title="${c.label}" style="--dot-color:${resolved}"></button>`;
+    const lbl = t(c.labelKey);
+    return `<button type="button" class="sp-color-dot ${idx === 0 ? "active" : ""}" data-color="${resolved}" ${isContrast ? 'data-contrast="true"' : ""} aria-label="${lbl}" title="${lbl}" style="--dot-color:${resolved}"></button>`;
   }).join("");
 
   modal.innerHTML = `
-    <div class="modal sheet-modal wide scratchpad-sheet" role="dialog" aria-modal="true" aria-label="Giấy nháp điện tử">
+    <div class="modal sheet-modal wide scratchpad-sheet" role="dialog" aria-modal="true" aria-label="${t("scratchpad.dialogAria")}">
       <div class="modal-head sp-header">
         <div class="sp-controls-wrap">
           <div class="scratch-tools">
-            <button type="button" class="tool-btn active" id="spPenBtn" title="Bút vẽ">${iconSvg("PenTool", 15)} <span>Bút</span></button>
-            <button type="button" class="tool-btn" id="spEraserBtn" title="Tẩy">${iconSvg("Trash2", 15)} <span>Tẩy</span></button>
-            <button type="button" class="tool-btn" id="spUndoBtn" title="Hoàn tác nét vừa vẽ">${iconSvg("Undo2", 15)} <span>Hoàn tác</span></button>
-            <button type="button" class="tool-btn active" id="spGridBtn" title="Bật/tắt giấy kẻ ô vuông">${iconSvg("LayoutGrid", 15)} <span>Lưới ô</span></button>
-            <button type="button" class="tool-btn danger" id="spClearBtn" title="Xóa bảng vẽ">${iconSvg("RotateCw", 15)} <span>Xóa vẽ</span></button>
+            <button type="button" class="tool-btn active" id="spPenBtn" title="${t("scratchpad.penTitle")}">${iconSvg("PenTool", 15)} <span>${t("scratchpad.penLabel")}</span></button>
+            <button type="button" class="tool-btn" id="spEraserBtn" title="${t("scratchpad.eraserTitle")}">${iconSvg("Trash2", 15)} <span>${t("scratchpad.eraserLabel")}</span></button>
+            <button type="button" class="tool-btn" id="spUndoBtn" title="${t("scratchpad.undoTitle")}">${iconSvg("Undo2", 15)} <span>${t("scratchpad.undoLabel")}</span></button>
+            <button type="button" class="tool-btn active" id="spGridBtn" title="${t("scratchpad.gridTitle")}">${iconSvg("LayoutGrid", 15)} <span>${t("scratchpad.gridLabel")}</span></button>
+            <button type="button" class="tool-btn danger" id="spClearBtn" title="${t("scratchpad.clearTitle")}">${iconSvg("RotateCw", 15)} <span>${t("scratchpad.clearLabel")}</span></button>
           </div>
-          <div class="sp-color-bar" id="spColorBar" role="group" aria-label="Màu mực">
+          <div class="sp-color-bar" id="spColorBar" role="group" aria-label="${t("scratchpad.colorsAria")}">
             ${swatchesHtml}
           </div>
         </div>
-        <button type="button" class="icon-btn" id="spCloseBtn" aria-label="Đóng">${iconSvg("X", 20)}</button>
+        <button type="button" class="icon-btn" id="spCloseBtn" aria-label="${t("common.close")}">${iconSvg("X", 20)}</button>
       </div>
       <div class="scratch-canvas-wrap grid-bg" id="spCanvasWrap">
         <canvas id="spCanvas"></canvas>
       </div>
-      <textarea id="spNotes" class="input scratch-notes" aria-label="Ghi chú tính toán" placeholder="Gõ nhanh công thức, số liệu trung gian hoặc dàn ý tại đây..."></textarea>
+      <textarea id="spNotes" class="input scratch-notes" aria-label="${t("scratchpad.notesAria")}" placeholder="${t("scratchpad.notesPlaceholder")}"></textarea>
     </div>
   `;
 
