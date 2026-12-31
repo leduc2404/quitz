@@ -6,6 +6,7 @@ import { SAMPLE_DECKS } from "../../core/sample-decks.js";
 import { iconSvg } from "../icons.js";
 import { showTab } from "../router.js";
 import { toast, toastError, toastSuccess } from "../toast.js";
+import { t } from "../../i18n/index.js";
 
 export const ICON_OPTIONS = [
   "BookOpen", "Brain", "FlaskConical", "Languages", "Calculator", "History",
@@ -26,7 +27,7 @@ export function initCreateView() {
   document.getElementById("importPasteBtn")?.addEventListener("click", () => {
     const text = textarea ? textarea.value.trim() : "";
     if (!text) {
-      toastError("Vui lòng dán nội dung JSON hoặc văn bản câu hỏi vào ô nhập liệu!");
+      toastError(t("create.emptyPasteError"));
       return;
     }
     tryParseTextAndOpen(text, nextName());
@@ -59,7 +60,7 @@ export function initCreateView() {
     };
     textarea.value = JSON.stringify(sample, null, 2);
     updateLiveParsePreview(textarea.value);
-    toast("Đã chèn cấu trúc JSON mẫu. Nhấn 'Phân tích & Tạo bộ đề' để thử ngay!", { duration: 2200 });
+    toast(t("create.sampleInsertedToast"), { duration: 2200 });
   });
 
   // Nút xóa nhanh ô nhập
@@ -75,13 +76,15 @@ export function initCreateView() {
   setupCreateModal();
   setupGlobalPaste();
   updateLiveParsePreview("");
+  window.addEventListener("quitz:language", () => {
+    updateLiveParsePreview(textarea ? textarea.value : "");
+    if (pendingParsed) syncExamBadge(pendingParsed);
+  });
 }
 
 function getDefaultParseHint() {
   const isTouch = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
-  return isTouch
-    ? "Dán JSON hoặc văn bản câu hỏi vào ô trên, hoặc chọn file bên dưới để nhận diện tự động."
-    : "Mẹo: Nhấn <kbd>Ctrl + V</kbd> ở bất kỳ đâu để dán &amp; nhận diện tự động.";
+  return isTouch ? t("create.defaultHintTouch") : t("create.defaultHintDesktopHtml");
 }
 
 function updateLiveParsePreview(rawText) {
@@ -114,17 +117,17 @@ function updateLiveParsePreview(rawText) {
 
   if (backupCount > 0) {
     badge.className = "live-parse-bar is-valid";
-    badge.innerHTML = `<span class="lp-dot"></span><span class="lp-text">✓ Nhận diện file sao lưu Quitz Backup (<strong>${backupCount} bộ đề</strong>) — Sẵn sàng khôi phục!</span>`;
+    badge.innerHTML = `<span class="lp-dot"></span><span class="lp-text">${t("create.liveBackupHtml", { count: backupCount })}</span>`;
     return;
   }
 
   if (parsed && parsed.questions && parsed.questions.length > 0) {
     const topicCount = Array.isArray(parsed.topics) && parsed.topics.length > 0 ? parsed.topics.length : 1;
     badge.className = "live-parse-bar is-valid";
-    badge.innerHTML = `<span class="lp-dot"></span><span class="lp-text">✓ Đã nhận diện <strong>${parsed.questions.length} câu hỏi</strong> (${topicCount} chủ đề) — Sẵn sàng tạo đề!</span>`;
+    badge.innerHTML = `<span class="lp-dot"></span><span class="lp-text">${t("create.liveValidHtml", { count: parsed.questions.length, topics: topicCount })}</span>`;
   } else {
     badge.className = "live-parse-bar is-warn";
-    badge.innerHTML = `<span class="lp-dot"></span><span class="lp-text">Chưa nhận diện được cấu trúc câu hỏi hợp lệ. Kiểm tra lại JSON hoặc văn bản.</span>`;
+    badge.innerHTML = `<span class="lp-dot"></span><span class="lp-text">${t("create.liveWarn")}</span>`;
   }
 }
 
@@ -137,7 +140,7 @@ export function importBackupData(rawData) {
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
     if (!item || typeof item !== "object") continue;
-    const name = item.fileName || item.topic || item.mainTopic || `Bộ đề khôi phục ${i + 1}`;
+    const name = item.fileName || item.topic || item.mainTopic || t("create.restoredDeckName", { index: i + 1 });
     const parsed = parseQuizData(item, name);
     if (!parsed || !parsed.questions?.length) continue;
     addQuiz({
@@ -156,7 +159,7 @@ export function importBackupData(rawData) {
 export function importJSON(data, fileName, extra = {}) {
   const parsed = parseQuizData(data, fileName);
   if (!parsed) {
-    toastError(`Không tìm thấy câu hỏi trong "${fileName}". Kiểm tra lại định dạng JSON.`);
+    toastError(t("create.noQuestionsInFile", { name: fileName }));
     return null;
   }
   return addQuiz({
@@ -169,12 +172,12 @@ export function importJSON(data, fileName, extra = {}) {
 
 // ---------- Paste / file → mở modal ----------
 function nextName() {
-  return "Bộ đề mới";
+  return t("create.defaultNewName");
 }
 
 function tryParseTextAndOpen(rawText, suggestedName) {
   if (!rawText || !rawText.trim()) {
-    toastError("Vui lòng dán nội dung vào ô nhập liệu!");
+    toastError(t("create.emptyPasteError"));
     return;
   }
 
@@ -192,7 +195,7 @@ function tryParseTextAndOpen(rawText, suggestedName) {
           ta.value = "";
           updateLiveParsePreview("");
         }
-        toastSuccess(`Đã khôi phục ${restored} bộ đề từ dữ liệu sao lưu!`);
+        toastSuccess(t("create.backupRestoredToast", { count: restored }));
         showTab("libraryScreen");
         return;
       }
@@ -208,11 +211,11 @@ function tryParseTextAndOpen(rawText, suggestedName) {
   }
 
   if (!parsed) {
-    toastError("Không tìm thấy câu hỏi. Hãy kiểm tra lại định dạng JSON hoặc văn bản trắc nghiệm.");
+    toastError(t("create.noQuestionsError"));
     return;
   }
 
-  toastSuccess(`Đã nhận diện thành công ${parsed.questions.length} câu hỏi!`);
+  toastSuccess(t("create.detectedToast", { count: parsed.questions.length }));
   openCreateModal(parsed);
 }
 
@@ -255,10 +258,10 @@ async function handleFiles(files) {
         if (data && Array.isArray(data.quizzes)) {
           const restored = importBackupData(data);
           if (restored > 0) {
-            toastSuccess(`Đã khôi phục ${restored} bộ đề từ "${file.name}"!`);
+            toastSuccess(t("create.backupRestoredFileToast", { count: restored, name: file.name }));
             showTab("libraryScreen");
           } else {
-            toastError(`File sao lưu "${file.name}" không có bộ đề hợp lệ.`);
+            toastError(t("create.backupEmptyFileError", { name: file.name }));
           }
           return;
         }
@@ -268,13 +271,13 @@ async function handleFiles(files) {
       }
 
       if (!parsed) {
-        toastError(`Không tìm thấy câu hỏi trong ${file.name}.`);
+        toastError(t("create.noQuestionsInFile", { name: file.name }));
         return;
       }
-      toastSuccess(`Đã nhận diện ${parsed.questions.length} câu hỏi từ "${file.name}".`);
+      toastSuccess(t("create.detectedFileToast", { count: parsed.questions.length, name: file.name }));
       openCreateModal(parsed);
     } catch (error) {
-      toastError(`Lỗi đọc file ${file.name}: ${error.message}`);
+      toastError(t("create.fileReadError", { name: file.name, msg: error.message }));
     }
     return;
   }
@@ -328,12 +331,12 @@ async function handleFiles(files) {
   if (importedCount > 0) {
     toastSuccess(
       failedFiles > 0
-        ? `Đã nhập ${importedCount} bộ đề (${failedFiles} file không hợp lệ).`
-        : `Đã nhập thành công ${importedCount} bộ đề vào Thư viện!`
+        ? t("create.bulkImportedPartial", { ok: importedCount, failed: failedFiles })
+        : t("create.bulkImportedAll", { ok: importedCount })
     );
     showTab("libraryScreen");
   } else {
-    toastError("Không tìm thấy bộ đề hợp lệ trong các file đã chọn.");
+    toastError(t("create.bulkNoneError"));
   }
 }
 
@@ -368,30 +371,7 @@ function openCreateModal(parsed) {
     : parsed.fileName;
   if (nameInput) nameInput.value = suggested.replace(/\.json$/i, "");
 
-  // Badge nhận diện đề thi THPT 2026 hoặc bộ đề hỗn hợp đa dạng
-  const badge = document.getElementById("examBadge");
-  if (badge) {
-    if (parsed.exam) {
-      const v = parsed.exam.validation;
-      badge.hidden = false;
-      badge.textContent =
-        v.status === "complete"
-          ? `${parsed.exam.subject || "Đề 2026"} · Đề chuẩn 2026 · Hoàn chỉnh`
-          : `${parsed.exam.subject || "Đề 2026"} · Trích đoạn · Chưa đủ cấu trúc chuẩn`;
-    } else if (parsed.quizType === "mixed") {
-      badge.hidden = false;
-      const typesPresent = [...new Set(parsed.questions.map((q) => q.type))].map((t) => {
-        if (t === "multiple_choice") return "Trắc nghiệm";
-        if (t === "true_false") return "Đúng/Sai";
-        if (t === "short_answer") return "Trả lời ngắn";
-        if (t === "essay") return "Tự luận";
-        return t;
-      }).join(" + ");
-      badge.textContent = `Bộ đề tích hợp đa năng · ${parsed.questions.length} câu (${typesPresent})`;
-    } else {
-      badge.hidden = true;
-    }
-  }
+  syncExamBadge(parsed);
 
   pickedIcon = defaultIconFor(parsed);
   renderIconGrid();
@@ -413,6 +393,31 @@ function openCreateModal(parsed) {
       nameInput.select();
     }
   }, 80);
+}
+
+function syncExamBadge(parsed) {
+  const badge = document.getElementById("examBadge");
+  if (!badge || !parsed) return;
+  if (parsed.exam) {
+    const v = parsed.exam.validation;
+    badge.hidden = false;
+    badge.textContent =
+      v.status === "complete"
+        ? t("create.examBadgeComplete", { subject: parsed.exam.subject || t("create.examSubjectFallback") })
+        : t("create.examBadgePartial", { subject: parsed.exam.subject || t("create.examSubjectFallback") });
+  } else if (parsed.quizType === "mixed") {
+    badge.hidden = false;
+    const typesPresent = [...new Set(parsed.questions.map((q) => q.type))].map((tp) => {
+      if (tp === "multiple_choice") return t("types.multiple_choice");
+      if (tp === "true_false") return t("types.true_false_short");
+      if (tp === "short_answer") return t("types.short_answer");
+      if (tp === "essay") return t("types.essay");
+      return tp;
+    }).join(" + ");
+    badge.textContent = t("create.mixedBadge", { count: parsed.questions.length, types: typesPresent });
+  } else {
+    badge.hidden = true;
+  }
 }
 
 function closeCreateModal() {
@@ -501,7 +506,7 @@ function saveQuiz() {
   const nameInput = document.getElementById("quizNameInput");
   const name = nameInput ? nameInput.value.trim() : "";
   if (!name) {
-    toastError("Hãy đặt tên cho bộ đề của bạn.");
+    toastError(t("create.missingNameError"));
     nameInput?.focus();
     return;
   }
@@ -509,7 +514,7 @@ function saveQuiz() {
   const timerOn = document.getElementById("timerToggle")?.checked || false;
   const seconds = mins * 60 + secs;
   if (timerOn && seconds === 0) {
-    toastError("Chọn thời gian cho timer (phút hoặc giây).");
+    toastError(t("create.zeroTimerError"));
     return;
   }
 
@@ -530,7 +535,7 @@ function saveQuiz() {
     updateLiveParsePreview("");
   }
   closeCreateModal();
-  toastSuccess(`Đã tạo "${quiz.fileName}" (${quiz.totalQuestions} câu).`);
+  toastSuccess(t("create.createdToast", { name: quiz.fileName, count: quiz.totalQuestions }));
   showTab("libraryScreen");
 }
 
@@ -596,12 +601,14 @@ function copyPrompt(type, map) {
     .writeText(promptText)
     .then(() => {
       if (btnText) {
-        const original = btnText.textContent;
-        btnText.textContent = "Đã copy!";
-        setTimeout(() => (btnText.textContent = original), 2000);
+        const key = btnText.getAttribute("data-i18n");
+        btnText.textContent = t("ai.copiedBtn");
+        setTimeout(() => {
+          btnText.textContent = key ? t(key) : "";
+        }, 2000);
       }
-      toastSuccess("Đã sao chép prompt AI vào Clipboard.");
+      toastSuccess(t("ai.copiedToast"));
     })
-    .catch(() => toastError("Không thể copy tự động. Hãy bôi đen và copy thủ công."));
+    .catch(() => toastError(t("ai.copyError")));
 }
 

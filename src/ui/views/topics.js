@@ -5,6 +5,7 @@ import { iconSvg } from "../icons.js";
 import { toast } from "../toast.js";
 import { getQuestionType, filterQuestionsByType } from "../../core/quiz-parser.js";
 import { escapeHtml } from "../util.js";
+import { t, localizePartLabel } from "../../i18n/index.js";
 
 let currentQuiz = null;
 let currentLimit = 0; // 0 = tất cả
@@ -12,11 +13,11 @@ let currentMode = "practice"; // 'practice' | 'exam' | 'flashcard'
 let currentQType = "all"; // 'all' | 'multiple_choice' | 'short_answer' | 'essay'
 let currentOrder = "sequential"; // 'sequential' | 'shuffle' (mặc định là tuần tự)
 
-const MODE_DESCRIPTIONS = {
-  practice: "Chấm đáp án và hiển thị lời giải ngay sau từng câu. Phù hợp để học hiểu sâu.",
-  exam: "Làm toàn bộ bài thi, tự do chuyển câu và chỉ công bố điểm + đáp án khi nhấn Nộp bài.",
-  flashcard: "Thẻ ghi nhớ 3D lật mặt trước/sau trực quan kết hợp tự đánh giá mức độ thuộc bài."
-};
+function getModeDesc(mode) {
+  if (mode === "exam") return t("modes.examDesc");
+  if (mode === "flashcard") return t("modes.flashcardDesc");
+  return t("modes.practiceDesc");
+}
 
 export function initTopicsView({ onAllTopics, onSelectTopic, onBack }) {
   document.getElementById("topicBackBtn")?.addEventListener("click", onBack);
@@ -67,7 +68,7 @@ export function initTopicsView({ onAllTopics, onSelectTopic, onBack }) {
     if (!quiz) return;
     const pool = filterQuestionsByType(quiz.questions || [], currentQType);
     if (pool.length === 0) {
-      toast("Không có câu hỏi nào thuộc dạng bài đã chọn.", { type: "info" });
+      toast(t("topics.noMatchingType"), { type: "info" });
       return;
     }
     onAllTopics(quiz, currentLimit, currentMode, currentQType, currentOrder);
@@ -78,7 +79,7 @@ export function initTopicsView({ onAllTopics, onSelectTopic, onBack }) {
     const card = e.target.closest(".topic-card");
     if (!card || !currentQuiz) return;
     if (card.classList.contains("disabled")) {
-      toast("Chủ đề này không có câu hỏi thuộc dạng bài đã chọn.", { type: "info" });
+      toast(t("topics.noTopicMatchingType"), { type: "info" });
       return;
     }
     onSelectTopic(
@@ -90,12 +91,50 @@ export function initTopicsView({ onAllTopics, onSelectTopic, onBack }) {
       currentLimit
     );
   });
+
+  window.addEventListener("quitz:language", () => {
+    updateModeDesc();
+    syncLimitChipLabels();
+    if (currentQuiz) {
+      syncQTypeChipLabels(currentQuiz);
+      renderTopicCards(currentQuiz);
+      updateCountsAndUI();
+    }
+  });
+}
+
+function syncLimitChipLabels() {
+  document.querySelectorAll("#limitChipsGroup .limit-chip").forEach((chip) => {
+    const limit = Number(chip.dataset.limit);
+    chip.textContent = limit === 0 ? t("topics.limitAll") : t("topics.limitCount", { count: limit });
+  });
+}
+
+function syncQTypeChipLabels(quiz) {
+  const allQuestions = Array.isArray(quiz.questions) ? quiz.questions : [];
+  let countChoice = 0;
+  let countShort = 0;
+  let countEssay = 0;
+  for (const q of allQuestions) {
+    const qt = getQuestionType(q);
+    if (qt === "multiple_choice" || qt === "true_false") countChoice++;
+    else if (qt === "short_answer") countShort++;
+    else if (qt === "essay") countEssay++;
+  }
+  const chipAll = document.getElementById("qTypeChipAll");
+  const chipChoice = document.getElementById("qTypeChipChoice");
+  const chipShort = document.getElementById("qTypeChipShort");
+  const chipEssay = document.getElementById("qTypeChipEssay");
+  if (chipAll) chipAll.textContent = t("topics.chipAll", { count: allQuestions.length });
+  if (chipChoice) chipChoice.textContent = t("topics.chipChoice", { count: countChoice });
+  if (chipShort) chipShort.textContent = t("topics.chipShort", { count: countShort });
+  if (chipEssay) chipEssay.textContent = t("topics.chipEssay", { count: countEssay });
 }
 
 function updateModeDesc() {
   const descEl = document.getElementById("studyModeDesc");
   if (descEl) {
-    descEl.textContent = MODE_DESCRIPTIONS[currentMode] || MODE_DESCRIPTIONS.practice;
+    descEl.textContent = getModeDesc(currentMode);
   }
 }
 
@@ -105,6 +144,7 @@ function updateCountsAndUI() {
   const qCount = filtered.length;
 
   // Cập nhật limit chips trước để biết giới hạn hiệu lực
+  syncLimitChipLabels();
   document.querySelectorAll("#limitChipsGroup .limit-chip").forEach((chip) => {
     const limit = Number(chip.dataset.limit);
     chip.hidden = limit > 0 && qCount <= limit;
@@ -120,8 +160,8 @@ function updateCountsAndUI() {
     const effective = currentLimit > 0 && currentLimit < qCount ? currentLimit : qCount;
     const label =
       currentLimit > 0 && currentLimit < qCount
-        ? `Bắt đầu (${effective}/${qCount} câu)`
-        : `Bắt đầu toàn bộ đề (${qCount} câu)`;
+        ? t("topics.startAllFiltered", { effective, total: qCount })
+        : t("topics.startAllCount", { count: qCount });
     startBtn.innerHTML = `${iconSvg("Play", 18)} <span>${label}</span>`;
     startBtn.disabled = qCount === 0;
   }
@@ -139,7 +179,7 @@ function updateCountsAndUI() {
     const count = tFiltered.length;
 
     const countEl = card.querySelector(".question-count");
-    if (countEl) countEl.textContent = `${count} câu hỏi`;
+    if (countEl) countEl.textContent = t("topics.questionCount", { count });
 
     if (count === 0) {
       card.classList.add("disabled");
@@ -182,10 +222,10 @@ function renderTopicCards(quiz) {
     const numStr = String(index + 1).padStart(2, "0");
     card.innerHTML = `
       <div class="topic-card-top">
-        <span class="topic-index-badge">CHỦ ĐỀ ${numStr}</span>
+        <span class="topic-index-badge">${escapeHtml(t("topics.topicBadge", { num: numStr }))}</span>
         <span class="topic-arrow">${iconSvg("ArrowRight", 15)}</span>
       </div>
-      <h3>${escapeHtml(topic.topic || `Chủ đề ${index + 1}`)}</h3>
+      <h3>${escapeHtml(localizePartLabel(topic.topic) || t("topics.topicDefault", { num: index + 1 }))}</h3>
       <p class="question-count">...</p>
     `;
 
@@ -218,7 +258,7 @@ export function showTopicSelection(quiz) {
   });
 
   // Tiêu đề môn học / bộ đề
-  const title = quiz.mainTopic || quiz.fileName || "Bộ đề";
+  const title = quiz.mainTopic || quiz.fileName || t("common.deck");
   const subTitleEl = document.getElementById("subjectTitle");
   if (subTitleEl) subTitleEl.textContent = title.replace(/\.json$/i, "");
 
@@ -253,22 +293,22 @@ export function showTopicSelection(quiz) {
     if (qTypeFilterGroup) qTypeFilterGroup.hidden = false;
 
     if (chipAll) {
-      chipAll.textContent = `Tất cả (${allQuestions.length})`;
+      chipAll.textContent = t("topics.chipAll", { count: allQuestions.length });
       chipAll.classList.add("active");
     }
     if (chipChoice) {
       chipChoice.hidden = countChoice === 0;
-      chipChoice.textContent = `Trắc nghiệm (${countChoice})`;
+      chipChoice.textContent = t("topics.chipChoice", { count: countChoice });
       chipChoice.classList.remove("active");
     }
     if (chipShort) {
       chipShort.hidden = countShort === 0;
-      chipShort.textContent = `Trả lời ngắn (${countShort})`;
+      chipShort.textContent = t("topics.chipShort", { count: countShort });
       chipShort.classList.remove("active");
     }
     if (chipEssay) {
       chipEssay.hidden = countEssay === 0;
-      chipEssay.textContent = `Tự luận (${countEssay})`;
+      chipEssay.textContent = t("topics.chipEssay", { count: countEssay });
       chipEssay.classList.remove("active");
     }
   }

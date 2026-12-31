@@ -1,5 +1,6 @@
 // PWA install flow — bắt beforeinstallprompt, hướng dẫn iOS.
 import { toast } from "../ui/toast.js";
+import { t } from "../i18n/index.js";
 
 let deferredPrompt = null;
 
@@ -24,7 +25,7 @@ export function initInstallPrompt() {
 
   window.addEventListener("appinstalled", () => {
     installBtn.hidden = true;
-    toast("Đã cài đặt Quitz! Mở app từ màn hình chính nhé 🎉", { type: "success" });
+    toast(t("pwa.installed"), { type: "success" });
   });
 
   // Đang chạy trong app đã cài → ẩn nút
@@ -37,7 +38,7 @@ export function initInstallPrompt() {
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
   if (isIOS && !isStandalone) {
     setTimeout(() => {
-      toast('Để cài app trên iPhone/iPad: nhấn nút Chia sẻ ⬆ rồi chọn "Thêm vào Màn hình chính".', {
+      toast(t("pwa.iosInstallHint"), {
         duration: 8000
       });
     }, 3000);

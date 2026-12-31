@@ -8,6 +8,7 @@ import { isCloudAvailable, makeCloudQuizPublic, loadPublicQuiz } from "./storage
 import { serializeQuizForExport } from "./quiz-parser.js";
 import { toastSuccess, toast } from "../ui/toast.js";
 import { getState } from "./store.js";
+import { t } from "../i18n/index.js";
 
 const MAX_URL_LEN = 8000;
 
@@ -94,11 +95,11 @@ export async function shareQuiz(quiz) {
   // Gate: chỉ người đã đăng nhập mới chia sẻ được
   if (!getState().user) {
     if (isCloudAvailable()) {
-      toast("Đăng nhập để sử dụng tính năng chia sẻ nhé!", { type: "info", duration: 3500 });
+      toast(t("share.loginRequired"), { type: "info", duration: 3500 });
       const modal = document.getElementById("authModal");
       if (modal) modal.classList.add("open");
     } else {
-      toast("Chia sẻ cần Firebase. Xem README để cấu hình.", { type: "info", duration: 3500 });
+      toast(t("share.firebaseRequired"), { type: "info", duration: 3500 });
     }
     return false;
   }
@@ -107,23 +108,23 @@ export async function shareQuiz(quiz) {
   try {
     url = await buildShareUrl(quiz);
   } catch (e) {
-    toast(`Không tạo được link: ${e.message}`, { type: "error" });
+    toast(t("share.buildError", { msg: e.message }), { type: "error" });
     return false;
   }
 
   const copied = await copyText(url);
   if (!copied) {
     // Cách cuối: hiện link để người dùng tự bôi đen copy
-    window.prompt("Copy link chia sẻ bên dưới:", url);
+    window.prompt(t("share.promptFallback"), url);
     return true;
   }
   if (url.length > MAX_URL_LEN) {
-    toast(`Đã copy link (${url.length} ký tự). Quiz lớn nên link hơi dài — lưu cloud để có link ngắn hơn ☁️`, {
+    toast(t("share.copiedLong", { len: url.length }), {
       type: "info",
       duration: 4000
     });
   } else {
-    toastSuccess("Đã copy link chia sẻ! Gửi cho bạn bè để cùng ôn tập 🔗");
+    toastSuccess(t("share.copiedSuccess"));
   }
   return true;
 }
@@ -156,7 +157,7 @@ export async function readIncomingShare() {
         (Array.isArray(data?.questions) && data.questions.length > 0) ||
         (Array.isArray(data?.parts) && data.parts.some((p) => Array.isArray(p.questions) && p.questions.length > 0));
       if (!data || !hasQuestions) return null;
-      return { data, name: data.topic || data.subject || "Quiz chia sẻ", via: "url" };
+      return { data, name: data.topic || data.subject || t("share.sharedDefaultName"), via: "url" };
     } catch {
       return null;
     }

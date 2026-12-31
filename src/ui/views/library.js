@@ -12,6 +12,7 @@ import { showTab } from "../router.js";
 import { confirmDialog, promptDialog } from "../confirm.js";
 import { toast, toastError, toastSuccess } from "../toast.js";
 import { escapeHtml } from "../util.js";
+import { t, getLocale } from "../../i18n/index.js";
 
 let currentSearch = "";
 let currentFilter = "all";
@@ -98,6 +99,7 @@ export function initLibraryView({ onStart }) {
   }
 
   subscribe("quizzes", () => renderLibrary(onStart));
+  window.addEventListener("quitz:language", () => renderLibrary(onStart));
   renderLibrary(onStart);
 }
 
@@ -111,12 +113,12 @@ function defaultIcon(quiz) {
 }
 
 function getTypeLabel(quizType) {
-  if (quizType === "essay") return "Tự luận";
-  if (quizType === "thpt2026") return "Chuẩn THPT 2026";
-  if (quizType === "mixed") return "Tổng hợp";
-  if (quizType === "short_answer") return "Trả lời ngắn";
-  if (quizType === "flashcard") return "Flashcard";
-  return "Trắc nghiệm";
+  if (quizType === "essay") return t("types.essay");
+  if (quizType === "thpt2026") return t("types.thpt2026_full");
+  if (quizType === "mixed") return t("types.mixed_short");
+  if (quizType === "short_answer") return t("types.short_answer");
+  if (quizType === "flashcard") return t("types.flashcard");
+  return t("types.multiple_choice");
 }
 
 function renderLibrary(onStart) {
@@ -140,7 +142,14 @@ function renderLibrary(onStart) {
   const existingNames = new Set(allQuizzes.map((q) => q.fileName));
   const loadSamplesBtn = document.getElementById("loadSampleDecksBtn");
   if (loadSamplesBtn) {
-    loadSamplesBtn.hidden = SAMPLE_DECKS.every((s) => existingNames.has(s.title));
+    loadSamplesBtn.hidden = SAMPLE_DECKS.every((s) =>
+      allQuizzes.some(
+        (q) =>
+          q.sampleKey === s.key ||
+          q.fileName === s.title ||
+          q.fileName === t(`samples.${s.key}.title`)
+      )
+    );
   }
 
   // Lọc theo từ khóa tìm kiếm và loại đề
@@ -161,7 +170,7 @@ function renderLibrary(onStart) {
   // Sắp xếp
   filtered.sort((a, b) => {
     if (currentSort === "name") {
-      return (a.fileName || "").localeCompare(b.fileName || "", "vi");
+      return (a.fileName || "").localeCompare(b.fileName || "", getLocale());
     }
     if (currentSort === "count") {
       return (b.totalQuestions || 0) - (a.totalQuestions || 0);
@@ -172,7 +181,9 @@ function renderLibrary(onStart) {
   const countEl = document.getElementById("libraryCount");
   if (countEl) {
     countEl.textContent =
-      allQuizzes.length > 0 ? `${filtered.length}/${allQuizzes.length} bộ đề` : "0 bộ đề";
+      allQuizzes.length > 0
+        ? t("library.count", { filtered: filtered.length, total: allQuizzes.length })
+        : t("library.countEmpty");
   }
 
   emptyState.hidden = allQuizzes.length > 0;
@@ -201,27 +212,27 @@ function renderLibrary(onStart) {
         </div>
         <div class="quiz-row-badges">
           <span class="quiz-type-pill">${escapeHtml(typeLabel)}</span>
-          ${quiz.cloudId ? `<span class="quiz-cloud-pill" title="Đã đồng bộ Cloud">${iconSvg("Cloud", 12)}</span>` : ""}
+          ${quiz.cloudId ? `<span class="quiz-cloud-pill" title="${escapeHtml(t("library.cloudSyncedTitle"))}">${iconSvg("Cloud", 12)}</span>` : ""}
         </div>
-        <button class="icon-btn quiz-row-more" type="button" aria-label="Tùy chọn cho ${escapeHtml(quiz.fileName)}">
+        <button class="icon-btn quiz-row-more" type="button" aria-label="${escapeHtml(t("library.moreOptionsAria", { name: quiz.fileName }))}">
           ${iconSvg("MoreHorizontal", 18)}
         </button>
       </div>
       <div class="quiz-row-info">
         <h3 class="quiz-row-name">${escapeHtml(quiz.fileName)}</h3>
-        <div class="quiz-row-sub">${escapeHtml(quiz.mainTopic || `${topicCount} chủ đề học tập`)}</div>
+        <div class="quiz-row-sub">${escapeHtml(quiz.mainTopic || t("library.topicCountFallback", { count: topicCount }))}</div>
       </div>
       <div class="quiz-row-footer">
         <div class="quiz-row-metrics">
-          <span class="quiz-metric-chip"><strong>${quiz.totalQuestions}</strong> câu</span>
-          <span class="quiz-metric-chip">${topicCount} phần</span>
+          <span class="quiz-metric-chip">${escapeHtml(t("common.questionShort", { count: quiz.totalQuestions }))}</span>
+          <span class="quiz-metric-chip">${escapeHtml(t("common.parts", { count: topicCount }))}</span>
           ${
             lastAttempt
-              ? `<span class="quiz-metric-chip score">${lastAttempt.percentage}% gần nhất</span>`
+              ? `<span class="quiz-metric-chip score">${escapeHtml(t("library.lastScoreChip", { pct: lastAttempt.percentage }))}</span>`
               : ""
           }
         </div>
-        <span class="quiz-row-cta">Học ${iconSvg("ArrowRight", 14)}</span>
+        <span class="quiz-row-cta">${escapeHtml(t("library.studyCta"))} ${iconSvg("ArrowRight", 14)}</span>
       </div>
     `;
 
@@ -249,61 +260,63 @@ function renderLibrary(onStart) {
 
 function openQuizSheet(quiz, onStart) {
   const actions = [
-    { icon: "Play", label: "Bắt đầu ôn tập / thi thử", onClick: () => onStart(quiz) },
-    { icon: "Share2", label: "Chia sẻ bằng link", onClick: () => shareQuiz(quiz) },
-    { icon: "PenLine", label: "Đổi tên bộ đề", onClick: () => renameQuiz(quiz) },
+    { icon: "Play", label: t("library.sheetStart"), onClick: () => onStart(quiz) },
+    { icon: "Share2", label: t("library.sheetShare"), onClick: () => shareQuiz(quiz) },
+    { icon: "PenLine", label: t("library.sheetRename"), onClick: () => renameQuiz(quiz) },
     {
       icon: "CloudUpload",
-      label: quiz.cloudId ? "Đã lưu Cloud — Cập nhật" : "Lưu lên Cloud",
+      label: quiz.cloudId ? t("library.sheetCloudUpdate") : t("library.sheetCloudSave"),
       onClick: () => syncOne(quiz)
     },
-    { icon: "Download", label: "Xuất file JSON", onClick: () => exportQuiz(quiz) },
-    { icon: "FileText", label: "Xuất file CSV (Excel / Anki)", onClick: () => exportQuizCsv(quiz) },
-    { icon: "Trash2", label: "Xóa bộ đề", danger: true, onClick: () => deleteQuiz(quiz) }
+    { icon: "Download", label: t("library.sheetExport"), onClick: () => exportQuiz(quiz) },
+    { icon: "FileText", label: t("library.sheetExportCsv"), onClick: () => exportQuizCsv(quiz) },
+    { icon: "Trash2", label: t("library.sheetDelete"), danger: true, onClick: () => deleteQuiz(quiz) }
   ];
   showSheet(quiz.fileName, actions);
 }
 
 async function renameQuiz(quiz) {
   const newName = await promptDialog({
-    title: "Đổi tên bộ đề",
-    placeholder: "Tên bộ đề",
+    title: t("library.renameTitle"),
+    placeholder: t("library.renamePlaceholder"),
     value: quiz.fileName,
-    okText: "Lưu"
+    okText: t("library.renameOk")
   });
   if (!newName || newName === quiz.fileName) return;
   updateQuiz(quiz.id, { fileName: newName });
-  toastSuccess("Đã đổi tên bộ đề.");
+  toastSuccess(t("library.renamedToast"));
 }
 
 async function syncOne(quiz) {
   const user = getState().user;
   if (!isCloudAvailable()) {
-    toastError("Firebase chưa được cấu hình. Xem README để bật lưu trữ cloud.");
+    toastError(t("library.cloudMissing"));
     return;
   }
   if (!user) {
-    toast("Đăng nhập để lưu quiz lên cloud.", { type: "info" });
+    toast(t("library.loginToSaveCloud"), { type: "info" });
     document.getElementById("authModal")?.classList.add("open");
     return;
   }
   try {
-    toast(`Đang lưu "${quiz.fileName}" lên cloud...`, { duration: 1500 });
+    toast(t("library.savingCloud", { name: quiz.fileName }), { duration: 1500 });
     const cloudId = await saveQuizToCloud(quiz, user.uid);
     updateQuiz(quiz.id, { cloudId, syncedAt: Date.now() });
-    toastSuccess(`Đã lưu "${quiz.fileName}" trên cloud.`);
+    toastSuccess(t("library.savedCloud", { name: quiz.fileName }));
   } catch (e) {
-    toastError(`Lưu cloud thất bại: ${e.message}`);
+    toastError(t("library.saveCloudFail", { msg: e.message }));
   }
 }
 
 async function deleteQuiz(quiz) {
   const ok = await confirmDialog({
-    title: "Xóa bộ đề?",
-    message: `Xóa "${quiz.fileName}" (${quiz.totalQuestions} câu hỏi)?${
-      quiz.cloudId ? " Bộ đề cũng sẽ bị xóa trên cloud." : ""
-    }`,
-    okText: "Xóa",
+    title: t("library.deleteTitle"),
+    message: t("library.deleteMessage", {
+      name: quiz.fileName,
+      count: quiz.totalQuestions,
+      cloud: quiz.cloudId ? t("library.deleteCloudSuffix") : ""
+    }),
+    okText: t("library.deleteOk"),
     danger: true
   });
   if (!ok) return;
@@ -320,15 +333,15 @@ async function deleteQuiz(quiz) {
     }, 6500);
   }
 
-  toast(`Đã xóa "${quiz.fileName}".`, {
+  toast(t("library.deletedToast", { name: quiz.fileName }), {
     type: "info",
     duration: 6000,
-    actionText: "Hoàn tác",
+    actionText: t("common.undo"),
     onAction: () => {
       undone = true;
       if (cloudTimer) clearTimeout(cloudTimer);
       restoreQuiz(quiz, index);
-      toastSuccess(`Đã khôi phục "${quiz.fileName}".`);
+      toastSuccess(t("library.restoredToast", { name: quiz.fileName }));
     }
   });
 }
@@ -342,7 +355,7 @@ function exportQuiz(quiz) {
   a.download = `${quiz.fileName.replace(/\.json$/i, "")}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  toastSuccess("Đã xuất bộ đề ra file JSON.");
+  toastSuccess(t("library.exportedToast"));
 }
 
 function exportQuizCsv(quiz) {
@@ -354,5 +367,5 @@ function exportQuizCsv(quiz) {
   a.download = `${(quiz.fileName || quiz.mainTopic || "quiz").replace(/\.(json|csv)$/i, "")}.csv`;
   a.click();
   URL.revokeObjectURL(url);
-  toastSuccess("Đã xuất bộ đề ra file CSV.");
+  toastSuccess(t("library.exportedCsvToast"));
 }

@@ -14,6 +14,7 @@ import {
 import { auth } from "../config/firebase.js";
 import { isCloudAvailable } from "../core/storage/cloud.js";
 import { setUser } from "../core/store.js";
+import { t } from "../i18n/index.js";
 
 // Giữ phiên đăng nhập bền vững (không mất khi tải lại / đóng mở tab)
 if (auth) {
@@ -93,25 +94,21 @@ export async function logOut() {
 
 export function friendlyAuthError(err) {
   const map = {
-    "auth/invalid-email": "Email không hợp lệ.",
-    "auth/user-not-found": "Không tìm thấy tài khoản với email này.",
-    "auth/wrong-password": "Mật khẩu không đúng.",
-    "auth/invalid-credential": "Email hoặc mật khẩu không đúng.",
-    "auth/email-already-in-use": "Email này đã được đăng ký. Hãy đăng nhập.",
-    "auth/weak-password": "Mật khẩu phải có ít nhất 6 ký tự.",
-    "auth/too-many-requests": "Thử quá nhiều lần. Vui lòng thử lại sau.",
-    "auth/network-request-failed": "Lỗi mạng. Kiểm tra kết nối internet.",
-    "auth/popup-closed-by-user": "Cửa sổ đăng nhập đã bị đóng.",
-    "auth/operation-not-allowed":
-      "Phương thức đăng nhập chưa được bật trong Firebase Console.",
-    "auth/unauthorized-domain":
-      "Domain này chưa được cấp phép. Hãy mở bằng http://localhost:5173 hoặc thêm domain vào Firebase Console → Authentication → Settings → Authorized domains.",
-    "auth/popup-blocked":
-      "Trình duyệt chặn cửa sổ đăng nhập. Đang chuyển sang cách khác...",
-    "auth/web-storage-unsupported":
-      "Trình duyệt chặn lưu trữ đăng nhập (ẩn danh / in-app). Hãy mở bằng trình duyệt thường.",
-    "auth/operation-not-supported-in-this-environment":
-      "Môi trường này không hỗ trợ đăng nhập popup. Đang chuyển hướng..."
+    "auth/invalid-email": "auth.errInvalidEmail",
+    "auth/user-not-found": "auth.errUserNotFound",
+    "auth/wrong-password": "auth.errWrongPassword",
+    "auth/invalid-credential": "auth.errInvalidCredential",
+    "auth/email-already-in-use": "auth.errEmailInUse",
+    "auth/weak-password": "auth.errWeakPassword",
+    "auth/too-many-requests": "auth.errTooManyRequests",
+    "auth/network-request-failed": "auth.errNetwork",
+    "auth/popup-closed-by-user": "auth.errPopupClosed",
+    "auth/operation-not-allowed": "auth.errOpNotAllowed",
+    "auth/unauthorized-domain": "auth.errUnauthorizedDomain",
+    "auth/popup-blocked": "auth.errPopupBlocked",
+    "auth/web-storage-unsupported": "auth.errWebStorage",
+    "auth/operation-not-supported-in-this-environment": "auth.errOpNotSupported"
   };
-  return map[err?.code] || `Lỗi đăng nhập: ${err?.code || err?.message || "không xác định"}`;
+  if (map[err?.code]) return t(map[err.code]);
+  return t("auth.errGeneric", { detail: err?.code || err?.message || t("auth.errUnknown") });
 }

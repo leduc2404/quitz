@@ -4,7 +4,9 @@ import { loadQuizzes, saveQuizzes } from "./storage/local.js";
 const state = {
   quizzes: [],
   user: null, // { uid, email, displayName, photoURL } | null (null = khách)
-  theme: "dark"
+  theme: "dark",
+  language: "vi",
+  languagePref: "vi"
 };
 
 const listeners = new Map();
@@ -119,4 +121,11 @@ export function setUser(user) {
 export function setTheme(theme) {
   state.theme = theme;
   emit("theme", theme);
+}
+
+// ---------- Language ----------
+export function setLanguageState({ pref, lang }) {
+  state.languagePref = pref || "vi";
+  state.language = lang || "vi";
+  emit("language", { pref: state.languagePref, lang: state.language });
 }

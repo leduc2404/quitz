@@ -7,6 +7,7 @@ import { showTab } from "./router.js";
 import { iconSvg } from "./icons.js";
 import { toast } from "./toast.js";
 import { escapeHtml } from "./util.js";
+import { t, setLanguage, getLanguage, getLanguagePreference } from "../i18n/index.js";
 
 let modalEl = null;
 let inputEl = null;
@@ -56,6 +57,26 @@ export function initCommandPalette(hooks = {}) {
       }
     }
   });
+
+  window.addEventListener("quitz:language", () => {
+    syncModalText();
+    if (modalEl?.classList.contains("open")) {
+      renderList(inputEl?.value.trim() || "");
+    }
+  });
+}
+
+function syncModalText() {
+  if (!modalEl) return;
+  const dialog = modalEl.querySelector(".cmd-dialog");
+  if (dialog) dialog.setAttribute("aria-label", t("palette.dialogAria"));
+  if (inputEl) inputEl.placeholder = t("palette.placeholder");
+  const moveEl = modalEl.querySelector("[data-cmd-move]");
+  if (moveEl) moveEl.textContent = t("palette.footerMove");
+  const selEl = modalEl.querySelector("[data-cmd-select]");
+  if (selEl) selEl.textContent = t("palette.footerSelect");
+  const closeEl = modalEl.querySelector("[data-cmd-close]");
+  if (closeEl) closeEl.textContent = t("palette.footerClose");
 }
 
 function ensureModal() {
@@ -66,17 +87,17 @@ function ensureModal() {
     modalEl.id = "cmdPaletteModal";
     modalEl.className = "modal-overlay cmd-overlay";
     modalEl.innerHTML = `
-      <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="Tìm kiếm và Lệnh nhanh">
+      <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(t("palette.dialogAria"))}">
         <div class="cmd-search-bar">
           <span class="cmd-search-ic">${iconSvg("Search", 18)}</span>
-          <input type="text" id="cmdSearchInput" class="cmd-input" placeholder="Tìm bộ đề, chủ đề hoặc gõ lệnh nhanh..." autocomplete="off" />
+          <input type="text" id="cmdSearchInput" class="cmd-input" placeholder="${escapeHtml(t("palette.placeholder"))}" autocomplete="off" />
           <kbd class="cmd-esc-badge">ESC</kbd>
         </div>
         <div class="cmd-results" id="cmdResultsList"></div>
         <div class="cmd-footer">
-          <span><kbd>↑</kbd><kbd>↓</kbd> Di chuyển</span>
-          <span><kbd>↵</kbd> Chọn</span>
-          <span><kbd>ESC</kbd> Đóng</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> <span data-cmd-move>${escapeHtml(t("palette.footerMove"))}</span></span>
+          <span><kbd>↵</kbd> <span data-cmd-select>${escapeHtml(t("palette.footerSelect"))}</span></span>
+          <span><kbd>ESC</kbd> <span data-cmd-close>${escapeHtml(t("palette.footerClose"))}</span></span>
         </div>
       </div>
     `;
@@ -151,37 +172,39 @@ function buildItems(query) {
 
   // 1. Danh sách bộ đề khớp tìm kiếm
   quizzes.forEach((quiz) => {
-    const title = quiz.fileName || "Bộ đề";
-    const sub = `${quiz.totalQuestions} câu · ${quiz.mainTopic || "Tổng hợp"}`;
+    const title = quiz.fileName || t("common.deck");
+    const sub = `${t("common.questionShort", { count: quiz.totalQuestions })} · ${quiz.mainTopic || t("types.mixed_short")}`;
     if (!q || title.toLowerCase().includes(q) || sub.toLowerCase().includes(q)) {
       items.push({
-        group: "Bộ đề trong Thư viện",
+        group: t("palette.groupDecks"),
         icon: quiz.settings?.icon || "BookOpen",
         title,
-        meta: `${quiz.totalQuestions} câu`,
+        meta: t("common.questionShort", { count: quiz.totalQuestions }),
         action: () => hooksRef.onStartQuiz && hooksRef.onStartQuiz(quiz)
       });
     }
   });
 
   // 2. Các hành động nhanh & điều hướng
+  const lang = getLanguage();
+  const pref = getLanguagePreference();
   const actions = [
     {
-      group: "Ôn tập thông minh",
+      group: t("palette.groupSmart"),
       icon: "Zap",
-      title: "Ôn nhanh 10 câu ngẫu nhiên",
-      meta: "Khởi động",
-      keywords: "on nhanh 10 cau quick start",
+      title: t("palette.quickTen"),
+      meta: t("palette.metaStart"),
+      keywords: "on nhanh 10 cau quick start random mix",
       action: () => hooksRef.onQuick && hooksRef.onQuick(10)
     },
     ...(due > 0
       ? [
           {
-            group: "Ôn tập thông minh",
+            group: t("palette.groupSmart"),
             icon: "RotateCw",
-            title: `Ôn câu yếu đến hạn SRS (${due} câu)`,
+            title: t("palette.dueReview", { count: due }),
             meta: "SRS Due",
-            keywords: "on cau yeu den han srs leitner lap lai ngat quang",
+            keywords: "on cau yeu den han srs leitner lap lai ngat quang due review",
             action: () => hooksRef.onReviewDue && hooksRef.onReviewDue()
           }
         ]
@@ -189,83 +212,113 @@ function buildItems(query) {
     ...(imp > 0
       ? [
           {
-            group: "Ôn tập thông minh",
+            group: t("palette.groupSmart"),
             icon: "Bookmark",
-            title: `Ôn câu quan trọng đã lưu (${imp} câu)`,
+            title: t("palette.importantReview", { count: imp }),
             meta: "Bookmark",
-            keywords: "on cau quan trong bookmark",
+            keywords: "on cau quan trong bookmark saved",
             action: () => hooksRef.onImportant && hooksRef.onImportant()
           }
         ]
       : []),
     {
-      group: "Không gian làm việc",
+      group: t("palette.groupWorkspace"),
       icon: "SquarePlus",
-      title: "Tạo bộ đề mới (Dán JSON / Văn bản / File)",
+      title: t("palette.createDeck"),
       meta: "Alt+3",
-      keywords: "tao bo de moi create import json",
+      keywords: "tao bo de moi create import json deck",
       action: () => showTab("createScreen")
     },
     {
-      group: "Không gian làm việc",
+      group: t("palette.groupWorkspace"),
       icon: "WandSparkles",
-      title: "Mở AI Prompt Studio (Tạo đề bằng Gemini/ChatGPT)",
+      title: t("palette.openAi"),
       meta: "AI Studio",
-      keywords: "ai prompt gemini chatgpt tao de",
+      keywords: "ai prompt gemini chatgpt tao de studio",
       action: () => {
         showTab("createScreen");
         document.getElementById("openAiBtn")?.click();
       }
     },
     {
-      group: "Không gian làm việc",
+      group: t("palette.groupWorkspace"),
       icon: "Sparkles",
-      title: "Nạp bộ đề mẫu chuẩn 2026 & TOEIC",
+      title: t("palette.loadSamples"),
       meta: "Starter Decks",
-      keywords: "bo de mau sample demo thpt toeic",
+      keywords: "bo de mau sample demo thpt toeic starter",
       action: () => hooksRef.onLoadSamples && hooksRef.onLoadSamples()
     },
     {
-      group: "Không gian làm việc",
+      group: t("palette.groupWorkspace"),
       icon: "Library",
-      title: "Mở Thư viện bộ đề",
+      title: t("palette.openLibrary"),
       meta: "Alt+2",
-      keywords: "thu vien library",
+      keywords: "thu vien library decks",
       action: () => showTab("libraryScreen")
     },
     {
-      group: "Không gian làm việc",
+      group: t("palette.groupWorkspace"),
       icon: "BarChart3",
-      title: "Xem Hồ sơ & Phân tích năng lực",
+      title: t("palette.openProfile"),
       meta: "Alt+4",
-      keywords: "ho so ca nhan profile thong ke",
+      keywords: "ho so ca nhan profile thong ke stats analytics",
       action: () => showTab("profileScreen")
     },
     {
-      group: "Cài đặt nhanh",
+      group: t("palette.groupSettings"),
       icon: currentTheme === "dark" ? "Sun" : "Moon",
-      title: `Chuyển sang Giao diện ${currentTheme === "dark" ? "Sáng (Paper)" : "Tối (Obsidian)"}`,
+      title: currentTheme === "dark" ? t("palette.switchThemeLight") : t("palette.switchThemeDark"),
       meta: "Theme",
       keywords: "giao dien sang toi dark light theme",
       action: () => {
         const cur = document.documentElement.dataset.theme || getState().theme || "dark";
         const next = cur === "dark" ? "light" : "dark";
         setTheme(next);
-        toast(`Đã chuyển sang giao diện ${next === "dark" ? "Tối" : "Sáng"}.`, { duration: 1400 });
+        toast(next === "dark" ? t("palette.themeSwitchedDark") : t("palette.themeSwitchedLight"), { duration: 1400 });
       }
     },
     {
-      group: "Cài đặt nhanh",
+      group: t("palette.groupSettings"),
+      icon: "Globe",
+      title: lang === "vi" ? t("palette.switchLangEn") : t("palette.switchLangVi"),
+      meta: lang === "vi" ? "VI → EN" : "EN → VI",
+      keywords: "ngon ngu language english tieng viet vietnamese i18n locale en vi",
+      action: () => {
+        const next = lang === "vi" ? "en" : "vi";
+        setLanguage(next);
+        toast(t("lang.switched", { lang: next === "en" ? "English" : "Tiếng Việt" }), { duration: 1500 });
+      }
+    },
+    ...(pref !== "auto"
+      ? [
+          {
+            group: t("palette.groupSettings"),
+            icon: "Languages",
+            title: t("palette.switchLangAuto"),
+            meta: "Auto",
+            keywords: "auto system language ngon ngu tu dong thiet bi",
+            action: () => {
+              const resolved = setLanguage("auto");
+              toast(
+                t("lang.switchedAuto", { lang: resolved === "en" ? "English" : "Tiếng Việt" }),
+                { duration: 1500 }
+              );
+            }
+          }
+        ]
+      : []),
+    {
+      group: t("palette.groupSettings"),
       icon: isSoundEnabled() ? "VolumeX" : "Volume2",
-      title: `${isSoundEnabled() ? "Tắt" : "Bật"} âm thanh hiệu ứng`,
+      title: isSoundEnabled() ? t("palette.toggleSoundOff") : t("palette.toggleSoundOn"),
       meta: "Audio",
-      keywords: "am thanh sound mute",
+      keywords: "am thanh sound mute audio",
       action: () => {
         const next = !isSoundEnabled();
         setSoundEnabled(next);
         const toggle = document.getElementById("soundToggle");
         if (toggle) toggle.checked = next;
-        toast(next ? "Đã bật âm thanh." : "Đã tắt âm thanh.", { duration: 1400 });
+        toast(next ? t("palette.soundEnabledToast") : t("palette.soundDisabledToast"), { duration: 1400 });
       }
     }
   ];
@@ -276,7 +329,7 @@ function buildItems(query) {
     }
   });
 
-  return items.slice(0, 14);
+  return items.slice(0, 16);
 }
 
 function renderList(query) {
@@ -284,7 +337,7 @@ function renderList(query) {
   listEl.innerHTML = "";
 
   if (currentItems.length === 0) {
-    listEl.innerHTML = `<div class="cmd-empty">Không tìm thấy bộ đề hoặc lệnh nào khớp với "${escapeHtml(query)}".</div>`;
+    listEl.innerHTML = `<div class="cmd-empty">${escapeHtml(t("palette.empty", { query }))}</div>`;
     return;
   }
 
